@@ -358,6 +358,13 @@ function VendaModal({ venda, tipos, onSalvar, onFechar }) {
   const [valores, setValores] = useState(() => (venda.id ? formDaVenda(venda) : formVazio()));
   const set = (campo) => (event) => setValores({ ...valores, [campo]: event.target.value });
   const setNumero = (campo) => (event) => setValores({ ...valores, [campo]: valorDigitado(event.target.value) });
+  // null = mostra o select; string = digitando um tipo novo.
+  const [novoTipo, setNovoTipo] = useState(null);
+  const confirmarNovoTipo = () => {
+    const tipoLimpo = String(novoTipo || "").trim().toUpperCase();
+    if (tipoLimpo) setValores({ ...valores, tipo: tipoLimpo });
+    setNovoTipo(null);
+  };
   const previa = calcular({
     quantidade: lerValor(valores.quantidade),
     valorCompra: lerValor(valores.valorCompra),
@@ -383,13 +390,45 @@ function VendaModal({ venda, tipos, onSalvar, onFechar }) {
           <input className="field" placeholder="Ativo (ex. HGLG11)" value={valores.ativo} onChange={set("ativo")} required />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <select className="field" value={valores.tipo} onChange={set("tipo")} required>
-            {[...new Set(["FII", "AÇÃO", "ETF", ...tipos, valores.tipo])].map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+          {novoTipo === null ? (
+            <div className="flex gap-2">
+              <select className="field min-w-0 flex-1" value={valores.tipo} onChange={set("tipo")} required>
+                {[...new Set(["FII", "AÇÃO", "ETF", ...tipos, valores.tipo])].map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+              <button className="btn-secondary h-10 w-10 shrink-0 p-0" type="button" onClick={() => setNovoTipo("")} title="Adicionar novo tipo" aria-label="Adicionar novo tipo">
+                <Plus size={16} />
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                className="field min-w-0 flex-1"
+                placeholder="Novo tipo (ex. BDR)"
+                value={novoTipo}
+                onChange={(event) => setNovoTipo(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    confirmarNovoTipo();
+                  } else if (event.key === "Escape") {
+                    event.stopPropagation();
+                    setNovoTipo(null);
+                  }
+                }}
+                autoFocus
+              />
+              <button className="btn-secondary h-10 w-10 shrink-0 p-0" type="button" onClick={confirmarNovoTipo} title="Usar este tipo" aria-label="Usar este tipo">
+                <Save size={16} />
+              </button>
+              <button className="btn-secondary h-10 w-10 shrink-0 p-0" type="button" onClick={() => setNovoTipo(null)} title="Cancelar" aria-label="Cancelar">
+                <X size={16} />
+              </button>
+            </div>
+          )}
           <input className="field" inputMode="decimal" placeholder="Quantidade" value={valores.quantidade} onChange={setNumero("quantidade")} required />
         </div>
         <div className="grid grid-cols-2 gap-2">
