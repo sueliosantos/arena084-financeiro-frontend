@@ -59,6 +59,7 @@ export default function VendasAtivos({ ano }) {
   const [anoFiltro, setAnoFiltro] = useState(TODOS);
   const [tipo, setTipo] = useState("");
   const [busca, setBusca] = useState("");
+  const [ordem, setOrdem] = useState("");
   const [editando, setEditando] = useState(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -88,6 +89,13 @@ export default function VendasAtivos({ ano }) {
         (!termo || normalizar(v.ativo).includes(termo))
     );
   }, [vendas, anoFiltro, tipo, busca]);
+
+  // Ordena so a exibicao da tabela; os totais continuam sobre "filtradas".
+  const exibidas = useMemo(() => {
+    if (!ordem) return filtradas;
+    const sinal = ordem === "ganho" ? -1 : 1;
+    return [...filtradas].sort((a, b) => sinal * (calcular(a).resultado - calcular(b).resultado));
+  }, [filtradas, ordem]);
 
   const totais = useMemo(
     () =>
@@ -243,6 +251,22 @@ export default function VendasAtivos({ ano }) {
           ))}
         </select>
         <input className="field md:flex-1" type="search" placeholder="Buscar ativo" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        <div className="flex shrink-0 gap-4 px-1">
+          {[
+            ["ganho", "Maior ganho", "accent-emerald-400"],
+            ["perda", "Maior perda", "accent-red-400"],
+          ].map(([valor, rotulo, cor]) => (
+            <label key={valor} className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-muted hover:text-ink">
+              <input
+                type="checkbox"
+                className={`h-4 w-4 cursor-pointer ${cor}`}
+                checked={ordem === valor}
+                onChange={(e) => setOrdem(e.target.checked ? valor : "")}
+              />
+              {rotulo}
+            </label>
+          ))}
+        </div>
       </div>
 
       <Notice error={error} success={success} />
@@ -282,7 +306,7 @@ export default function VendasAtivos({ ano }) {
             </tr>
           </thead>
           <tbody>
-            {filtradas.map((v) => {
+            {exibidas.map((v) => {
               const { totalCompra, totalVenda, resultado } = calcular(v);
               return (
                 <tr key={v.id}>
