@@ -24,6 +24,7 @@ const tabs = [
 export default function App() {
   const [active, setActive] = useState("dashboard");
   const [ano, setAno] = useState(new Date().getFullYear());
+  const [gaveta, setGaveta] = useState(false);
   const [user, setUser] = useState(() => {
     const raw = localStorage.getItem("financeiro_user");
     return raw ? JSON.parse(raw) : null;
@@ -51,7 +52,6 @@ export default function App() {
   }
 
   const iniciais = (user.nome || "?").trim().slice(0, 1);
-  const [gaveta, setGaveta] = useState(false);
   const abrir = (id) => {
     setActive(id);
     setGaveta(false);
