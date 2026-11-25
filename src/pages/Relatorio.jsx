@@ -76,7 +76,69 @@ function imprimirPorCategoria({ itens, periodo, filtros, receitas, despesas, tot
     )
     .join("");
 
-  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório por categoria - ${escapar(periodo)}</title>
+  const corpo = `<h2>Resumo</h2>
+  <div class="resumo"><table><colgroup><col style="width:55%"><col style="width:10%"><col style="width:20%"><col style="width:15%"></colgroup>
+  <thead><tr><th>Categoria</th><th class="num">Qtd</th><th class="num">Total</th><th class="num">%</th></tr></thead><tbody>${resumo}</tbody></table></div>
+  <h2>Lançamentos por categoria</h2>
+  ${detalhes || "<p>Nenhum lançamento no filtro.</p>"}`;
+  return abrirImpressao({ titulo: "Relatório por categoria", periodo, filtros, corpo, receitas, despesas, total });
+}
+
+const colunasLancamentos = `<colgroup><col style="width:12%"><col style="width:30%"><col style="width:17%"><col style="width:11%"><col style="width:16%"><col style="width:14%"></colgroup>`;
+
+// Relatorio mes a mes: sintetico (so o somatorio de cada mes) ou analitico (lancamentos agrupados por mes).
+function imprimirPorMes({ meses, sintetico, periodo, filtros, receitas, despesas, total }) {
+  const classe = (v) => (v >= 0 ? "rec" : "desp");
+  const qtd = meses.reduce((s, g) => s + g.itens.length, 0);
+  const resumo = `<div class="resumo"><table><colgroup><col style="width:28%"><col style="width:12%"><col style="width:20%"><col style="width:20%"><col style="width:20%"></colgroup>
+  <thead><tr><th>Mês</th><th class="num">Qtd</th><th class="num">Receitas</th><th class="num">Despesas</th><th class="num">Saldo</th></tr></thead><tbody>
+  ${meses
+    .map(
+      (g) => `<tr><td>${escapar(g.nome)}</td><td class="num">${g.itens.length}</td>
+      <td class="num rec">${money(g.receitas)}</td><td class="num desp">${money(g.despesas)}</td>
+      <td class="num ${classe(g.total)}"><b>${money(g.total)}</b></td></tr>`,
+    )
+    .join("")}
+  <tr class="soma"><td>Total</td><td class="num">${qtd}</td><td class="num">${money(receitas)}</td><td class="num">${money(despesas)}</td><td class="num">${money(total)}</td></tr>
+  </tbody></table></div>`;
+
+  const detalhes = sintetico
+    ? ""
+    : `<h2>Lançamentos por mês</h2>` +
+      meses
+        .map(
+          (g) => `<section class="cat">
+      <div class="cat-topo"><strong>${escapar(g.nome)}</strong><span>${g.itens.length} lançamento(s) · receitas ${money(g.receitas)} · despesas ${money(g.despesas)}</span>
+        <b class="${classe(g.total)}">${money(g.total)}</b></div>
+      <table>${colunasLancamentos}<thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Status</th><th>Obs</th><th class="num">Valor</th></tr></thead><tbody>
+      ${g.itens
+        .map(
+          (i) => `<tr class="${i.contabiliza === false ? "nc" : ""}"><td>${dateBR(i.data)}</td><td>${escapar(i.descricao)}</td>
+            <td>${escapar(i.categoria?.nome || "")}</td>
+            <td><span class="st ${i.status === "PAGO" ? "pago" : "pend"}">${i.status === "PAGO" ? "Pago" : "Pendente"}</span></td>
+            <td>${escapar(i.observacao || "")}</td>
+            <td class="num ${i.tipo === "RECEITA" ? "rec" : "desp"}">${money(i.valor)}</td></tr>`,
+        )
+        .join("")}
+      </tbody></table></section>`,
+        )
+        .join("");
+
+  const corpo = `<h2>Somatório mês a mês</h2>${meses.length ? resumo : "<p>Nenhum lançamento no filtro.</p>"}${detalhes}`;
+  return abrirImpressao({
+    titulo: sintetico ? "Relatório mês a mês (sintético)" : "Relatório mês a mês (analítico)",
+    periodo,
+    filtros,
+    corpo,
+    receitas,
+    despesas,
+    total,
+  });
+}
+
+// Abre o relatorio numa janela propria, em fundo branco, e chama a impressao (o usuario escolhe "Salvar como PDF").
+function abrirImpressao({ titulo, periodo, filtros, corpo, receitas, despesas, total }) {
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escapar(titulo)} - ${escapar(periodo)}</title>
   <style>
     *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     body{font-family:Arial,Helvetica,sans-serif;color:#1f2937;margin:24px;font-size:11.5px;text-transform:uppercase}
@@ -99,15 +161,12 @@ function imprimirPorCategoria({ itens, periodo, filtros, receitas, despesas, tot
     .totais{margin:22px 0 0 auto;max-width:340px;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden}
     .totais td{font-size:13px;padding:7px 12px} .totais tr:last-child td{font-weight:bold;background:#18181b;color:#fff}
     .nota{color:#64748b;font-size:9.5px;margin-top:6px;text-align:right;text-transform:none}
+    .resumo tr.soma td{font-weight:bold;background:#18181b;color:#fff}
     thead{display:table-header-group}
     @page{margin:12mm}
   </style></head><body>
-  <header class="capa"><h1>Relatório por categoria</h1><p>${escapar(periodo)}${filtros ? " · " + escapar(filtros) : ""}</p></header>
-  <h2>Resumo</h2>
-  <div class="resumo"><table><colgroup><col style="width:55%"><col style="width:10%"><col style="width:20%"><col style="width:15%"></colgroup>
-  <thead><tr><th>Categoria</th><th class="num">Qtd</th><th class="num">Total</th><th class="num">%</th></tr></thead><tbody>${resumo}</tbody></table></div>
-  <h2>Lançamentos por categoria</h2>
-  ${detalhes || "<p>Nenhum lançamento no filtro.</p>"}
+  <header class="capa"><h1>${escapar(titulo)}</h1><p>${escapar(periodo)}${filtros ? " · " + escapar(filtros) : ""}</p></header>
+  ${corpo}
   <table class="totais"><tbody>
     <tr><td>Receitas</td><td class="num rec">${money(receitas)}</td></tr>
     <tr><td>Despesas</td><td class="num desp">${money(despesas)}</td></tr>
@@ -145,6 +204,8 @@ export default function Relatorio() {
   const [tipo, setTipo] = useState("");
   const [status, setStatus] = useState("");
   const [busca, setBusca] = useState("");
+  const [pdfAberto, setPdfAberto] = useState(false);
+  const pdfRef = useRef(null);
   const [editando, setEditando] = useState(null);
   const [recarga, setRecarga] = useState(0);
   const [success, setSuccess] = useState("");
@@ -190,10 +251,14 @@ export default function Relatorio() {
       if (categoriaRef.current && !categoriaRef.current.contains(event.target)) {
         setCategoriaAberto(false);
       }
+      if (pdfRef.current && !pdfRef.current.contains(event.target)) setPdfAberto(false);
     };
 
     const fecharTecla = (event) => {
-      if (event.key === "Escape") setCategoriaAberto(false);
+      if (event.key === "Escape") {
+        setCategoriaAberto(false);
+        setPdfAberto(false);
+      }
     };
 
     document.addEventListener("mousedown", fecharClique);
@@ -233,10 +298,11 @@ export default function Relatorio() {
       .sort((a, b) => new Date(a.data).getTime() - new Date(b.data).getTime());
   }, [lancamentos, mesInicio, mesFim, ano, categoriaIds, tipo, status, busca]);
 
-  const { receitas, despesas, total } = useMemo(() => {
+  const somar = useMemo(() => {
     const supermercadoSelecionado =
       categoriaIds.length === 1 && String(categoriaIds[0]) === String(SUPERMERCADO_CATEGORIA_ID);
-    const validos = filtered.filter(
+    return (lista) => {
+    const validos = lista.filter(
       (item) =>
         item.status !== "PENDENTE" &&
         (item.contabiliza !== false || supermercadoSelecionado),
@@ -255,7 +321,10 @@ export default function Relatorio() {
       despesas,
       total: receitas - despesas,
     };
-  }, [filtered, categoriaIds]);
+    };
+  }, [categoriaIds]);
+
+  const { receitas, despesas, total } = useMemo(() => somar(filtered), [filtered, somar]);
 
   const salvarEdicao = async (dados) => {
     setError("");
@@ -291,7 +360,8 @@ export default function Relatorio() {
     }
   };
 
-  const gerarPdf = () => {
+  const gerarPdf = (modelo) => {
+    setPdfAberto(false);
     const periodo =
       Number(mesInicio) === Number(mesFim)
         ? `${monthNames[mesInicio - 1]} / ${ano}`
@@ -304,7 +374,22 @@ export default function Relatorio() {
     ]
       .filter(Boolean)
       .join(" · ");
-    if (!imprimirPorCategoria({ itens: filtered, periodo, filtros, receitas, despesas, total })) {
+    let ok;
+    if (modelo === "categoria") {
+      ok = imprimirPorCategoria({ itens: filtered, periodo, filtros, receitas, despesas, total });
+    } else {
+      const grupos = new Map();
+      for (const item of filtered) {
+        const mes = new Date(item.data).getUTCMonth() + 1;
+        if (!grupos.has(mes)) grupos.set(mes, []);
+        grupos.get(mes).push(item);
+      }
+      const meses = [...grupos.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([mes, itens]) => ({ nome: monthNames[mes - 1], itens, ...somar(itens) }));
+      ok = imprimirPorMes({ meses, sintetico: modelo === "mes-sintetico", periodo, filtros, receitas, despesas, total });
+    }
+    if (!ok) {
       setError("O navegador bloqueou a janela do relatório. Permita pop-ups para este site.");
     }
   };
@@ -422,10 +507,43 @@ export default function Relatorio() {
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
         />
-        <button type='button' className='btn whitespace-nowrap' onClick={gerarPdf} disabled={!filtered.length}>
-          <FileDown size={16} />
-          PDF por categoria
-        </button>
+        <div className='relative' ref={pdfRef}>
+          <button
+            type='button'
+            className='btn w-full whitespace-nowrap'
+            onClick={() => setPdfAberto((aberto) => !aberto)}
+            disabled={!filtered.length}
+            aria-expanded={pdfAberto}
+            aria-haspopup='menu'
+          >
+            <FileDown size={16} />
+            Gerar PDF
+            <ChevronDown size={16} />
+          </button>
+          {pdfAberto && (
+            <div
+              className='absolute right-0 z-20 mt-1 w-72 rounded-xl border border-line bg-panel p-1 shadow-lg shadow-black/40'
+              role='menu'
+            >
+              {[
+                ["categoria", "Por categoria", "Resumo e lançamentos de cada categoria"],
+                ["mes-sintetico", "Mês a mês sintético", "Só o somatório de cada mês"],
+                ["mes-analitico", "Mês a mês analítico", "Lançamentos agrupados por mês, com subtotal"],
+              ].map(([modelo, titulo, descricao]) => (
+                <button
+                  key={modelo}
+                  type='button'
+                  role='menuitem'
+                  className='block w-full rounded-lg px-3 py-2 text-left hover:bg-black/20'
+                  onClick={() => gerarPdf(modelo)}
+                >
+                  <span className='block text-sm font-semibold'>{titulo}</span>
+                  <span className='block text-xs text-muted'>{descricao}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className='panel mt-4 overflow-x-auto p-0'>
