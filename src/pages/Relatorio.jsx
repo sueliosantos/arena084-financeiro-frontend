@@ -187,6 +187,8 @@ function abrirImpressao({ titulo, periodo, filtros, corpo, receitas, despesas, t
 function dentroDoIntervalo(item, mesInicio, mesFim, ano) {
   const date = new Date(item.data);
   if (Number.isNaN(date.getTime())) return false;
+  // "Desde o inicio" (mesInicio 0): ignora meses e ano.
+  if (Number(mesInicio) === 0) return true;
 
   const itemAno = date.getUTCFullYear();
   const itemMes = date.getUTCMonth() + 1;
@@ -219,6 +221,26 @@ export default function Relatorio() {
     setError("");
     const inicio = Number(mesInicio);
     const fim = Number(mesFim);
+    const hoje = new Date();
+
+    // Desde o inicio: do primeiro lancamento ate o mes atual, numa chamada so.
+    if (inicio === 0) {
+      Promise.all([
+        api.categorias.listar(),
+        api.lancamentos.listar(hoje.getMonth() + 1, hoje.getFullYear(), { tipo, status, desde: "inicio" }),
+      ])
+        .then(([cats, itens]) => {
+          if (!ativo) return;
+          setCategorias(cats);
+          setLancamentos(itens);
+        })
+        .catch((err) => {
+          if (ativo) setError(err.message);
+        });
+      return () => {
+        ativo = false;
+      };
+    }
 
     if (inicio > fim) {
       setLancamentos([]);
@@ -362,8 +384,10 @@ export default function Relatorio() {
 
   const gerarPdf = (modelo) => {
     setPdfAberto(false);
-    const periodo =
-      Number(mesInicio) === Number(mesFim)
+    const desdeInicio = Number(mesInicio) === 0;
+    const periodo = desdeInicio
+      ? "Desde o início"
+      : Number(mesInicio) === Number(mesFim)
         ? `${monthNames[mesInicio - 1]} / ${ano}`
         : `${monthNames[mesInicio - 1]} a ${monthNames[mesFim - 1]} / ${ano}`;
     const filtros = [
@@ -379,14 +403,20 @@ export default function Relatorio() {
       ok = imprimirPorCategoria({ itens: filtered, periodo, filtros, receitas, despesas, total });
     } else {
       const grupos = new Map();
+      // Chave ano*100+mes: desde o inicio junta varios anos sem misturar os meses.
       for (const item of filtered) {
-        const mes = new Date(item.data).getUTCMonth() + 1;
-        if (!grupos.has(mes)) grupos.set(mes, []);
-        grupos.get(mes).push(item);
+        const data = new Date(item.data);
+        const chave = data.getUTCFullYear() * 100 + data.getUTCMonth() + 1;
+        if (!grupos.has(chave)) grupos.set(chave, []);
+        grupos.get(chave).push(item);
       }
       const meses = [...grupos.entries()]
         .sort((a, b) => a[0] - b[0])
-        .map(([mes, itens]) => ({ nome: monthNames[mes - 1], itens, ...somar(itens) }));
+        .map(([chave, itens]) => ({
+          nome: desdeInicio ? `${monthNames[(chave % 100) - 1]} / ${Math.floor(chave / 100)}` : monthNames[(chave % 100) - 1],
+          itens,
+          ...somar(itens),
+        }));
       ok = imprimirPorMes({ meses, sintetico: modelo === "mes-sintetico", periodo, filtros, receitas, despesas, total });
     }
     if (!ok) {
@@ -405,6 +435,7 @@ export default function Relatorio() {
               value={mesInicio}
               onChange={(e) => setMesInicio(Number(e.target.value))}
             >
+              <option value={0}>Desde o início</option>
               {monthNames.map((name, index) => (
                 <option key={name} value={index + 1}>
                   De {name}
@@ -416,6 +447,8 @@ export default function Relatorio() {
               className='field'
               value={mesFim}
               onChange={(e) => setMesFim(Number(e.target.value))}
+              disabled={Number(mesInicio) === 0}
+              title={Number(mesInicio) === 0 ? "Desde o início ignora meses e ano" : undefined}
             >
               {monthNames.map((name, index) => (
                 <option key={name} value={index + 1}>
@@ -429,6 +462,8 @@ export default function Relatorio() {
               type='number'
               value={ano}
               onChange={(e) => setAno(Number(e.target.value))}
+              disabled={Number(mesInicio) === 0}
+              title={Number(mesInicio) === 0 ? "Desde o início ignora meses e ano" : undefined}
             />
 
             <select

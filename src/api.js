@@ -52,6 +52,8 @@ export const api = {
       const params = new URLSearchParams({ mes, ano });
       if (filtros.tipo) params.set("tipo", filtros.tipo);
       if (filtros.status) params.set("status", filtros.status);
+      // desde: "inicio" -> do primeiro lancamento ate mes/ano.
+      if (filtros.desde) params.set("desde", filtros.desde);
       return request(`/api/lancamentos?${params.toString()}`);
     },
     criar: (data) => request("/api/lancamentos", { method: "POST", body: corpo(data) }),
