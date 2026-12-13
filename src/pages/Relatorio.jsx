@@ -66,7 +66,7 @@ function imprimirPorCategoria({ itens, periodo, filtros, receitas, despesas, tot
       <table>${colunas}<thead><tr><th>Data</th><th>Descrição</th><th>Status</th><th>Obs</th><th class="num">Valor</th></tr></thead><tbody>
       ${g.lista
         .map(
-          (i) => `<tr class="${i.contabiliza === false ? "nc" : ""}"><td>${dateBR(i.data)}</td><td>${escapar(i.descricao)}</td>
+          (i) => `<tr class="${i.contabiliza === false ? "nc" : ""}"><td>${dateBR(i.data)}</td><td>${escapar(i.descricao)}${i.subcategoria ? `<br><small class="sub">${escapar(i.subcategoria.nome)}</small>` : ""}</td>
             <td><span class="st ${i.status === "PAGO" ? "pago" : "pend"}">${i.status === "PAGO" ? "Pago" : "Pendente"}</span></td>
             <td>${escapar(i.observacao || "")}</td>
             <td class="num ${i.tipo === "RECEITA" ? "rec" : "desp"}">${money(i.valor)}</td></tr>`,
@@ -114,7 +114,7 @@ function imprimirPorMes({ meses, sintetico, periodo, filtros, receitas, despesas
       ${g.itens
         .map(
           (i) => `<tr class="${i.contabiliza === false ? "nc" : ""}"><td>${dateBR(i.data)}</td><td>${escapar(i.descricao)}</td>
-            <td>${escapar(i.categoria?.nome || "")}</td>
+            <td>${escapar(i.categoria?.nome || "")}${i.subcategoria ? `<br><small class="sub">${escapar(i.subcategoria.nome)}</small>` : ""}</td>
             <td><span class="st ${i.status === "PAGO" ? "pago" : "pend"}">${i.status === "PAGO" ? "Pago" : "Pendente"}</span></td>
             <td>${escapar(i.observacao || "")}</td>
             <td class="num ${i.tipo === "RECEITA" ? "rec" : "desp"}">${money(i.valor)}</td></tr>`,
@@ -162,6 +162,7 @@ function abrirImpressao({ titulo, periodo, filtros, corpo, receitas, despesas, t
     .totais td{font-size:13px;padding:7px 12px} .totais tr:last-child td{font-weight:bold;background:#18181b;color:#fff}
     .nota{color:#64748b;font-size:9.5px;margin-top:6px;text-align:right;text-transform:none}
     .resumo tr.soma td{font-weight:bold;background:#18181b;color:#fff}
+    small.sub{color:#64748b;font-size:9.5px}
     thead{display:table-header-group}
     @page{margin:12mm}
   </style></head><body>
@@ -203,6 +204,11 @@ export default function Relatorio() {
   const [ano, setAno] = useState(today.getFullYear());
   const [categoriaIds, setCategoriaIds] = useState([]);
   const [categoriaAberto, setCategoriaAberto] = useState(false);
+  // Subcategoria: "0" = lancamentos sem subcategoria.
+  const [subcategoriaIds, setSubcategoriaIds] = useState([]);
+  const [subcategoriaAberto, setSubcategoriaAberto] = useState(false);
+  const [subcategorias, setSubcategorias] = useState([]);
+  const subcategoriaRef = useRef(null);
   const [tipo, setTipo] = useState("");
   const [status, setStatus] = useState("");
   const [busca, setBusca] = useState("");
@@ -215,6 +221,13 @@ export default function Relatorio() {
   const [lancamentos, setLancamentos] = useState([]);
   const [error, setError] = useState("");
   const categoriaRef = useRef(null);
+
+  useEffect(() => {
+    api.subcategorias
+      .listar()
+      .then(setSubcategorias)
+      .catch(() => {});
+  }, [recarga]);
 
   useEffect(() => {
     let ativo = true;
@@ -274,12 +287,14 @@ export default function Relatorio() {
         setCategoriaAberto(false);
       }
       if (pdfRef.current && !pdfRef.current.contains(event.target)) setPdfAberto(false);
+      if (subcategoriaRef.current && !subcategoriaRef.current.contains(event.target)) setSubcategoriaAberto(false);
     };
 
     const fecharTecla = (event) => {
       if (event.key === "Escape") {
         setCategoriaAberto(false);
         setPdfAberto(false);
+        setSubcategoriaAberto(false);
       }
     };
 
@@ -298,6 +313,20 @@ export default function Relatorio() {
     );
   };
 
+  const toggleSubcategoria = (id) => {
+    const valor = String(id);
+    setSubcategoriaIds((atual) => (atual.includes(valor) ? atual.filter((item) => item !== valor) : [...atual, valor]));
+  };
+
+  const subcategoriaLabel = useMemo(() => {
+    if (!subcategoriaIds.length) return "Todas as subcategorias";
+    if (subcategoriaIds.length === 1) {
+      if (subcategoriaIds[0] === "0") return "Sem subcategoria";
+      return subcategorias.find((sub) => String(sub.id) === subcategoriaIds[0])?.nome || "1 subcategoria";
+    }
+    return `${subcategoriaIds.length} subcategorias`;
+  }, [subcategoriaIds, subcategorias]);
+
   const categoriaLabel = useMemo(() => {
     if (!categoriaIds.length) return "Todas as categorias";
     if (categoriaIds.length === 1) {
@@ -313,12 +342,13 @@ export default function Relatorio() {
         (item) =>
           dentroDoIntervalo(item, mesInicio, mesFim, ano) &&
           (!categoriaIds.length || categoriaIds.includes(String(item.categoriaId))) &&
+          (!subcategoriaIds.length || subcategoriaIds.includes(String(item.subcategoriaId || 0))) &&
           (!tipo || item.tipo === tipo) &&
           (!status || item.status === status) &&
           (!termo || normalizar(item.descricao).includes(termo)),
       )
       .sort((a, b) => new Date(a.data).getTime() - new Date(b.data).getTime());
-  }, [lancamentos, mesInicio, mesFim, ano, categoriaIds, tipo, status, busca]);
+  }, [lancamentos, mesInicio, mesFim, ano, categoriaIds, subcategoriaIds, tipo, status, busca]);
 
   const somar = useMemo(() => {
     const supermercadoSelecionado =
@@ -394,6 +424,7 @@ export default function Relatorio() {
       tipo === "DESPESA" ? "Despesas" : tipo === "RECEITA" ? "Receitas" : "",
       status === "PAGO" ? "Pagos" : status === "PENDENTE" ? "Pendentes" : "",
       categoriaIds.length ? categoriaLabel : "",
+      subcategoriaIds.length ? `Subcategoria: ${subcategoriaLabel}` : "",
       busca.trim() ? `Busca: "${busca.trim()}"` : "",
     ]
       .filter(Boolean)
@@ -429,7 +460,7 @@ export default function Relatorio() {
       <PageTitle
         title='Relatório'
         actions={
-          <div className='grid gap-2 sm:grid-cols-[150px_150px_110px_180px_180px_220px]'>
+          <div className='grid gap-2 sm:grid-cols-3 xl:grid-cols-[150px_150px_100px_170px_170px_200px_200px]'>
             <select
               className='field'
               value={mesInicio}
@@ -528,6 +559,38 @@ export default function Relatorio() {
                 </div>
               )}
             </div>
+
+            <div className='relative' ref={subcategoriaRef}>
+              <button
+                type='button'
+                className='field flex items-center justify-between gap-2 text-left'
+                onClick={() => setSubcategoriaAberto((aberto) => !aberto)}
+                aria-expanded={subcategoriaAberto}
+                aria-haspopup='listbox'
+              >
+                <span className='truncate'>{subcategoriaLabel}</span>
+                <ChevronDown size={16} className='shrink-0 text-muted' />
+              </button>
+
+              {subcategoriaAberto && (
+                <div className='absolute right-0 z-20 mt-1 max-h-72 w-72 overflow-y-auto rounded-xl border border-line bg-panel p-2 shadow-lg shadow-black/40'>
+                  <label className='flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-black/20'>
+                    <input type='checkbox' checked={!subcategoriaIds.length} onChange={() => setSubcategoriaIds([])} />
+                    Todas as subcategorias
+                  </label>
+                  <label className='flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-muted hover:bg-black/20'>
+                    <input type='checkbox' checked={subcategoriaIds.includes("0")} onChange={() => toggleSubcategoria(0)} />
+                    Sem subcategoria
+                  </label>
+                  {subcategorias.map((sub) => (
+                    <label key={sub.id} className='flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-black/20'>
+                      <input type='checkbox' checked={subcategoriaIds.includes(String(sub.id))} onChange={() => toggleSubcategoria(sub.id)} />
+                      <span className='truncate'>{sub.nome}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         }
       />
@@ -582,12 +645,13 @@ export default function Relatorio() {
       </div>
 
       <div className='panel mt-4 overflow-x-auto p-0'>
-        <table className='w-full min-w-[900px] border-collapse'>
+        <table className='w-full min-w-[1000px] border-collapse'>
           <thead className='bg-black/20'>
             <tr>
               <th className='table-cell'>Data</th>
               <th className='table-cell'>Descrição</th>
               <th className='table-cell'>Categoria</th>
+              <th className='table-cell'>Subcategoria</th>
               <th className='table-cell'>Tipo</th>
               <th className='table-cell'>Status</th>
               <th className='table-cell'>Obs</th>
@@ -603,6 +667,7 @@ export default function Relatorio() {
                 <td className='table-cell'>{dateBR(item.data)}</td>
                 <td className='table-cell'>{item.descricao}</td>
                 <td className='table-cell'>{item.categoria?.nome}</td>
+                <td className='table-cell text-muted'>{item.subcategoria?.nome || "-"}</td>
                 <td className='table-cell'>{item.tipo}</td>
                 <td className='table-cell'>{item.status}</td>
                 <td className='table-cell text-muted'>
@@ -637,7 +702,7 @@ export default function Relatorio() {
             ))}
 
             <tr className='bg-black/20'>
-              <td className='table-cell font-semibold' colSpan={7}>
+              <td className='table-cell font-semibold' colSpan={8}>
                 Receitas
               </td>
               <td className='table-cell text-right font-semibold text-ok'>
@@ -647,7 +712,7 @@ export default function Relatorio() {
             </tr>
 
             <tr className='bg-black/20'>
-              <td className='table-cell font-semibold' colSpan={7}>
+              <td className='table-cell font-semibold' colSpan={8}>
                 Despesas
               </td>
               <td className='table-cell text-right font-semibold text-danger'>
@@ -657,7 +722,7 @@ export default function Relatorio() {
             </tr>
 
             <tr className='bg-black/30'>
-              <td className='table-cell font-semibold' colSpan={7}>
+              <td className='table-cell font-semibold' colSpan={8}>
                 Total
               </td>
               <td

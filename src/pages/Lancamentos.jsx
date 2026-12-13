@@ -18,7 +18,6 @@ export default function Lancamentos() {
   const [lancamentos, setLancamentos] = useState([]);
   const [form, setForm] = useState(initialForm);
   const [editingItem, setEditingItem] = useState(null);
-  const [mensagem, setMensagem] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -98,20 +97,6 @@ export default function Lancamentos() {
     if (await salvar(form)) setForm(initialForm);
   };
 
-  const submitWhatsApp = async (event) => {
-    event.preventDefault();
-    setError("");
-    setSuccess("");
-    try {
-      await api.lancamentos.criar({ mensagem });
-      setMensagem("");
-      await carregar();
-      setSuccess("Mensagem importada.");
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
   const toggleStatus = async (item) => {
     const status = item.status === "PAGO" ? "PENDENTE" : "PAGO";
     if (item.simulado) {
@@ -179,13 +164,6 @@ export default function Lancamentos() {
               Adicionar
             </button>
           </form>
-
-          <form className="panel space-y-3" onSubmit={submitWhatsApp}>
-            <input className="field" placeholder="+2000 salário ou -50 mercado" value={mensagem} onChange={(event) => setMensagem(event.target.value)} />
-            <button className="btn-secondary w-full" type="submit">
-              Importar WhatsApp
-            </button>
-          </form>
         </div>
 
         <div className="panel overflow-hidden p-0">
@@ -220,7 +198,10 @@ export default function Lancamentos() {
                     <td className="table-cell whitespace-nowrap">{formatarData(item.data)}</td>
                     <td className="table-cell truncate" title={item.descricao}>{item.descricao}</td>
                     <td className="table-cell truncate text-muted" title={item.observacao || ""}>{item.observacao || "-"}</td>
-                    <td className="table-cell truncate" title={item.categoria?.nome}>{item.categoria?.nome}</td>
+                    <td className="table-cell" title={[item.categoria?.nome, item.subcategoria?.nome].filter(Boolean).join(" › ")}>
+                      <span className="block truncate">{item.categoria?.nome}</span>
+                      {item.subcategoria && <span className="block truncate text-xs text-muted">{item.subcategoria.nome}</span>}
+                    </td>
                     <td className={`table-cell text-right font-semibold ${item.tipo === "RECEITA" ? "text-ok" : "text-danger"}`}>{money(item.valor)}</td>
                     <td className="table-cell">
                       <div className="flex justify-end gap-1">

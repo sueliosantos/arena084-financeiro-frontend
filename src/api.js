@@ -26,7 +26,7 @@ async function request(path, { headers, ...options } = {}) {
 }
 
 // Textos livres sempre gravados em caixa alta.
-const CAMPOS_MAIUSCULOS = ["descricao", "observacao", "nome"];
+const CAMPOS_MAIUSCULOS = ["descricao", "observacao", "nome", "subcategoria"];
 const corpo = (data) => {
   const copia = { ...data };
   for (const campo of CAMPOS_MAIUSCULOS) {
@@ -47,6 +47,12 @@ export const api = {
     atualizar: (id, data) => request(`/api/categorias/${id}`, { method: "PUT", body: corpo(data) }),
     remover: (id) => request(`/api/categorias/${id}`, { method: "DELETE" })
   },
+  subcategorias: {
+    listar: () => request("/api/subcategorias"),
+    criar: (data) => request("/api/subcategorias", { method: "POST", body: corpo(data) }).then(avisarSubcategorias),
+    atualizar: (id, data) => request(`/api/subcategorias/${id}`, { method: "PUT", body: corpo(data) }).then(avisarSubcategorias),
+    remover: (id) => request(`/api/subcategorias/${id}`, { method: "DELETE" }).then(avisarSubcategorias)
+  },
   lancamentos: {
     listar: (mes, ano, filtros = {}) => {
       const params = new URLSearchParams({ mes, ano });
@@ -56,10 +62,10 @@ export const api = {
       if (filtros.desde) params.set("desde", filtros.desde);
       return request(`/api/lancamentos?${params.toString()}`);
     },
-    criar: (data) => request("/api/lancamentos", { method: "POST", body: corpo(data) }),
+    criar: (data) => request("/api/lancamentos", { method: "POST", body: corpo(data) }).then(avisarSubcategorias),
     interpretarVoz: (audio) => request("/api/lancamentos/voz", { method: "POST", body: audio, headers: { "Content-Type": audio.type || "audio/webm" } }),
-    materializarRecorrente: (data) => request("/api/lancamentos/recorrente-mensal", { method: "POST", body: corpo(data) }),
-    atualizar: (id, data) => request(`/api/lancamentos/${id}`, { method: "PUT", body: corpo(data) }),
+    materializarRecorrente: (data) => request("/api/lancamentos/recorrente-mensal", { method: "POST", body: corpo(data) }).then(avisarSubcategorias),
+    atualizar: (id, data) => request(`/api/lancamentos/${id}`, { method: "PUT", body: corpo(data) }).then(avisarSubcategorias),
     remover: (id) => request(`/api/lancamentos/${id}`, { method: "DELETE" })
   },
   recorrentes: {
@@ -90,6 +96,12 @@ export const api = {
   },
   resumo: (ano, mes) => request(`/api/resumo?ano=${ano}${mes ? `&mes=${mes}` : ""}`)
 };
+
+// Um lancamento pode criar subcategoria nova (pelo nome): avisa quem mostra a lista de sugestoes.
+function avisarSubcategorias(resposta) {
+  window.dispatchEvent(new Event("financeiro:subcategorias"));
+  return resposta;
+}
 
 export const money = (value) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));

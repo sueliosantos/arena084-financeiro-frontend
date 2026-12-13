@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, ClipboardList, FolderTree, LogOut, Menu as MenuIcon, NotebookPen, Repeat, TrendingUp, Wallet, WalletCards, X } from "lucide-react";
+import { BarChart3, CalendarDays, ClipboardList, FolderTree, LogOut, Menu as MenuIcon, NotebookPen, Plus, Repeat, TrendingUp, Wallet, WalletCards, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Categorias from "./pages/Categorias.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
@@ -87,9 +87,11 @@ export default function App() {
 
       {gaveta && <Gaveta active={active} onChange={abrir} onFechar={() => setGaveta(false)} user={user} onSair={logout} />}
 
-      <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+      <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 md:pb-6 lg:px-10 lg:py-8">
         <ActivePage ano={ano} setAno={setAno} />
       </main>
+
+      <BarraRapida active={active} onChange={abrir} onMenu={() => setGaveta(true)} gavetaAberta={gaveta} />
     </div>
   );
 }
@@ -160,6 +162,57 @@ function Gaveta({ active, onChange, onFechar, user, onSair }) {
         </div>
       </aside>
     </div>
+  );
+}
+
+// Celular: atalhos fixos no rodape (Mes, Relatorio, Lancar no centro, Vendas e Menu).
+const atalhos = [
+  { id: "movimentacao", label: "Mês", icon: CalendarDays },
+  { id: "relatorio", label: "Relatório", icon: ClipboardList },
+  { id: "lancamentos", label: "Lançar", icon: Plus, destaque: true },
+  { id: "vendas-ativos", label: "Vendas", icon: TrendingUp }
+];
+
+function BarraRapida({ active, onChange, onMenu, gavetaAberta }) {
+  const itemClasse = (selected) =>
+    `flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-2 text-[10px] font-semibold transition ${
+      selected ? "text-ink" : "text-muted hover:text-ink"
+    }`;
+
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.08] bg-zinc-950/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+      aria-label="Acesso rápido"
+    >
+      <div className="mx-auto flex h-16 max-w-md items-stretch px-1">
+        {atalhos.map((item) => {
+          const Icon = item.icon;
+          const selected = item.id === active && !gavetaAberta;
+          if (item.destaque) {
+            return (
+              <button key={item.id} type="button" className={itemClasse(selected)} onClick={() => onChange(item.id)} aria-current={selected ? "page" : undefined}>
+                <span className="-mt-1 flex h-10 w-10 items-center justify-center rounded-full bg-white text-zinc-950 shadow-[0_8px_24px_-8px_rgba(255,255,255,0.6)]">
+                  <Icon size={22} strokeWidth={2.5} />
+                </span>
+                {item.label}
+              </button>
+            );
+          }
+          return (
+            <button key={item.id} type="button" className={itemClasse(selected)} onClick={() => onChange(item.id)} aria-current={selected ? "page" : undefined}>
+              <Icon size={20} />
+              <span className="truncate">{item.label}</span>
+              <span className={`h-0.5 w-5 rounded-full ${selected ? "bg-white" : "bg-transparent"}`} />
+            </button>
+          );
+        })}
+        <button type="button" className={itemClasse(gavetaAberta)} onClick={onMenu} aria-label="Abrir menu">
+          <MenuIcon size={20} />
+          Menu
+          <span className={`h-0.5 w-5 rounded-full ${gavetaAberta ? "bg-white" : "bg-transparent"}`} />
+        </button>
+      </div>
+    </nav>
   );
 }
 

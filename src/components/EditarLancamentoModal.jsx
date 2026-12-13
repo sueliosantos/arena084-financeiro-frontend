@@ -1,6 +1,6 @@
 import { Save, X } from "lucide-react";
-import { useState } from "react";
-import { dateInput, valorDigitado } from "../api.js";
+import { useEffect, useState } from "react";
+import { api, dateInput, valorDigitado } from "../api.js";
 
 export const formLancamentoVazio = {
   tipo: "DESPESA",
@@ -10,6 +10,7 @@ export const formLancamentoVazio = {
   data: dateInput(new Date()),
   status: "PAGO",
   categoriaId: "",
+  subcategoria: "",
   contabiliza: true
 };
 
@@ -21,8 +22,29 @@ export const formDoLancamento = (item) => ({
   data: dateInput(item.data),
   status: item.status,
   categoriaId: item.categoriaId ? String(item.categoriaId) : "",
+  subcategoria: item.subcategoria?.nome || "",
   contabiliza: item.contabiliza !== false
 });
+
+// Lista de subcategorias para sugestao; recarrega quando um lancamento cria uma nova.
+export function useSubcategorias() {
+  const [itens, setItens] = useState([]);
+  useEffect(() => {
+    let ativo = true;
+    const carregar = () =>
+      api.subcategorias
+        .listar()
+        .then((lista) => ativo && setItens(lista))
+        .catch(() => {});
+    carregar();
+    window.addEventListener("financeiro:subcategorias", carregar);
+    return () => {
+      ativo = false;
+      window.removeEventListener("financeiro:subcategorias", carregar);
+    };
+  }, []);
+  return itens;
+}
 
 // Modal de edicao usado em Lancamentos e no Relatorio. onSalvar(dados) devolve true quando salvou.
 export default function EditarLancamentoModal({ item, categorias, onSalvar, onFechar }) {
@@ -63,6 +85,7 @@ export default function EditarLancamentoModal({ item, categorias, onSalvar, onFe
 export function CamposLancamento({ valores, onChange, categorias }) {
   const set = (campo, valor) => onChange({ ...valores, [campo]: valor });
   const filtradas = categorias.filter((cat) => cat.tipo === valores.tipo);
+  const subcategorias = useSubcategorias();
 
   return (
     <>
@@ -90,6 +113,19 @@ export function CamposLancamento({ valores, onChange, categorias }) {
           </option>
         ))}
       </select>
+      <input
+        className="field"
+        list="lista-subcategorias"
+        placeholder="Subcategoria (opcional)"
+        value={valores.subcategoria ?? ""}
+        onChange={(event) => set("subcategoria", event.target.value)}
+        title="Escolha uma da lista ou digite uma nova"
+      />
+      <datalist id="lista-subcategorias">
+        {subcategorias.map((sub) => (
+          <option key={sub.id} value={sub.nome} />
+        ))}
+      </datalist>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={valores.contabiliza} onChange={(event) => set("contabiliza", event.target.checked)} />
         Contabiliza nos totais e gráficos

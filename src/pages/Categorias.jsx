@@ -1,4 +1,4 @@
-import { Plus, Save, Trash2 } from "lucide-react";
+import { Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import Notice from "../components/Notice.jsx";
@@ -96,6 +96,132 @@ export default function Categorias() {
           </table>
         </div>
       </div>
+
+      <Subcategorias />
     </section>
+  );
+}
+
+// Subcategorias sao livres (nao dependem da categoria) e opcionais no lancamento.
+function Subcategorias() {
+  const [items, setItems] = useState([]);
+  const [nome, setNome] = useState("");
+  const [editing, setEditing] = useState(null);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const carregar = async () => setItems(await api.subcategorias.listar());
+
+  useEffect(() => {
+    carregar().catch((err) => setError(err.message));
+  }, []);
+
+  const limpar = () => {
+    setNome("");
+    setEditing(null);
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+    try {
+      if (editing) {
+        await api.subcategorias.atualizar(editing, { nome });
+        setSuccess("Subcategoria atualizada.");
+      } else {
+        await api.subcategorias.criar({ nome });
+        setSuccess("Subcategoria criada.");
+      }
+      limpar();
+      await carregar();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const remover = async (item) => {
+    const aviso = item.lancamentos ? ` Os ${item.lancamentos} lançamento(s) dela ficam sem subcategoria.` : "";
+    if (!window.confirm(`Excluir a subcategoria "${item.nome}"?${aviso}`)) return;
+    setError("");
+    setSuccess("");
+    try {
+      await api.subcategorias.remover(item.id);
+      if (editing === item.id) limpar();
+      await carregar();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <div className="mt-8">
+      <h2 className="text-lg font-bold">Subcategorias</h2>
+      <p className="text-xs text-muted">Opcionais no lançamento e livres: valem para qualquer categoria. Também dá para criar digitando um nome novo no lançamento.</p>
+      <Notice error={error} success={success} />
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[360px_1fr]">
+        <form className="panel space-y-3 self-start" onSubmit={submit}>
+          <input className="field" placeholder="Nome da subcategoria" value={nome} onChange={(event) => setNome(event.target.value)} />
+          <div className="flex gap-2">
+            <button className="btn flex-1" type="submit">
+              {editing ? <Save size={16} /> : <Plus size={16} />}
+              {editing ? "Salvar" : "Adicionar"}
+            </button>
+            {editing && (
+              <button className="btn-secondary" type="button" onClick={limpar} title="Cancelar edição">
+                <X size={16} />
+              </button>
+            )}
+          </div>
+        </form>
+
+        <div className="panel overflow-x-auto p-0">
+          <table className="w-full min-w-[420px] border-collapse">
+            <thead className="bg-black/20">
+              <tr>
+                <th className="table-cell">Nome</th>
+                <th className="table-cell w-32 text-right">Lançamentos</th>
+                <th className="table-cell w-28"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id}>
+                  <td className="table-cell">{item.nome}</td>
+                  <td className="table-cell text-right text-muted">{item.lancamentos}</td>
+                  <td className="table-cell">
+                    <div className="flex justify-end gap-2">
+                      <button
+                        className="btn-secondary h-8 w-8 p-0"
+                        type="button"
+                        onClick={() => {
+                          setEditing(item.id);
+                          setNome(item.nome);
+                        }}
+                        title="Editar"
+                        aria-label="Editar subcategoria"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button className="btn-danger h-8 w-8 p-0" type="button" onClick={() => remover(item)} title="Remover" aria-label="Remover subcategoria">
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {!items.length && (
+                <tr>
+                  <td className="table-cell text-muted" colSpan={3}>
+                    Nenhuma subcategoria ainda.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }
