@@ -40,6 +40,8 @@ export default function Dashboard({ ano, setAno }) {
   const [categoriaId, setCategoriaId] = useState("");
   // Padrao: mostra tudo (inclusive os marcados "nao contabiliza", ex.: supermercado).
   const [soContabiliza, setSoContabiliza] = useState(false);
+  // "" = receitas e despesas; RECEITA ou DESPESA filtra graficos, pizza, categorias e listagem.
+  const [tipo, setTipo] = useState("");
   const [fatiaHover, setFatiaHover] = useState(null);
   const [categorias, setCategorias] = useState([]);
   const [meses, setMeses] = useState([]);
@@ -82,11 +84,13 @@ export default function Dashboard({ ano, setAno }) {
   const mesesFiltrados = useMemo(
     () =>
       meses.map((item) => {
-        const itens = categoriaId ? item.itens.filter((i) => String(i.categoriaId) === String(categoriaId)) : item.itens;
+        const itens = item.itens.filter(
+          (i) => (!categoriaId || String(i.categoriaId) === String(categoriaId)) && (!tipo || i.tipo === tipo)
+        );
         const totais = totaisDosItens(itens, soContabiliza);
         return { mes: item.mes, nome: monthNames[item.mes - 1], itens, ...totais, valorCategoria: categoriaReceita ? totais.receitas : totais.despesas };
       }),
-    [meses, categoriaId, categoriaReceita, soContabiliza]
+    [meses, categoriaId, categoriaReceita, soContabiliza, tipo]
   );
 
   const totals = useMemo(
@@ -103,12 +107,15 @@ export default function Dashboard({ ano, setAno }) {
     [mesesFiltrados]
   );
 
+  const tipoPizza = tipo === "RECEITA" ? "RECEITA" : "DESPESA";
+  const categoriasDoTipo = tipo ? categorias.filter((cat) => cat.tipo === tipo) : categorias;
+
   // Pizza: gastos pagos do periodo por categoria (sempre todas, destacando a escolhida).
   const fatias = useMemo(() => {
     const porCategoria = new Map();
     for (const m of meses) {
       for (const item of m.itens) {
-        if ((soContabiliza && item.contabiliza === false) || item.status !== "PAGO" || item.tipo !== "DESPESA") continue;
+        if ((soContabiliza && item.contabiliza === false) || item.status !== "PAGO" || item.tipo !== tipoPizza) continue;
         const chave = item.categoriaId ?? item.categoria ?? "-";
         const atual = porCategoria.get(chave) || { id: item.categoriaId, nome: item.categoria || "Sem categoria", valor: 0 };
         atual.valor += Number(item.valor);
@@ -123,10 +130,19 @@ export default function Dashboard({ ano, setAno }) {
       fatiasFinal = [...lista.slice(0, MAX_FATIAS), { id: "outras", nome: `Outras (${resto.length})`, valor: resto.reduce((s, f) => s + f.valor, 0) }];
     }
     return { total, lista: fatiasFinal.map((f, i) => ({ ...f, cor: CORES_PIZZA[i % CORES_PIZZA.length], parte: total ? f.valor / total : 0 })) };
-  }, [meses, soContabiliza]);
+  }, [meses, soContabiliza, tipoPizza]);
 
   const destaque =
     (fatiaHover != null && fatias.lista[fatiaHover]) || fatias.lista.find((f) => categoriaId && String(f.id) === String(categoriaId)) || fatias.lista[0];
+
+  // Listagem: mesmos filtros dos graficos (categoria e todos/so contabilizam).
+  const itensTabela = useMemo(
+    () =>
+      mesesFiltrados.flatMap((m) =>
+        m.itens.filter((item) => !soContabiliza || item.contabiliza !== false).map((item) => ({ ...item, mesNome: m.nome }))
+      ),
+    [mesesFiltrados, soContabiliza]
+  );
 
   const periodo = Number(mesInicio) === Number(mesFim) ? monthNames[mesInicio - 1] : `${monthNames[mesInicio - 1]} a ${monthNames[mesFim - 1]}`;
   const totalCategoria = categoriaReceita ? totals.receitas : totals.despesas;
@@ -155,11 +171,26 @@ export default function Dashboard({ ano, setAno }) {
             </select>
             <select className="field w-full sm:w-52" value={categoriaId} onChange={(event) => setCategoriaId(event.target.value)} title="Categoria">
               <option value="">Todas as categorias</option>
-              {categorias.map((cat) => (
+              {categoriasDoTipo.map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   {cat.nome}
                 </option>
               ))}
+            </select>
+            <select
+              className="field w-full sm:w-44"
+              value={tipo}
+              onChange={(event) => {
+                const novo = event.target.value;
+                setTipo(novo);
+                // Categoria de outro tipo nao combina com o filtro: volta para todas.
+                if (novo && categoria && categoria.tipo !== novo) setCategoriaId("");
+              }}
+              title="Receitas ou despesas"
+            >
+              <option value="">Receitas e despesas</option>
+              <option value="RECEITA">Receitas</option>
+              <option value="DESPESA">Despesas</option>
             </select>
             <select className="field w-full sm:w-52" value={soContabiliza ? "1" : ""} onChange={(event) => setSoContabiliza(event.target.value === "1")} title="Quais lançamentos entram nos gráficos">
               <option value="">Todos os lançamentos</option>
@@ -232,21 +263,21 @@ export default function Dashboard({ ano, setAno }) {
                   <YAxis tickFormatter={moneyCurto} width={78} {...eixo} />
                   <Tooltip formatter={(value) => money(value)} cursor={{ fill: "rgba(255,255,255,0.03)" }} contentStyle={tooltipStyle} />
                   <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                  <Bar dataKey="receitas" name="Receitas" fill="url(#gradRec)" radius={[6, 6, 0, 0]} maxBarSize={36} />
-                  <Bar dataKey="despesas" name="Despesas" fill="url(#gradDesp)" radius={[6, 6, 0, 0]} maxBarSize={36} />
-                  <Bar dataKey="pendente" name="Pendente" fill="url(#gradPend)" radius={[6, 6, 0, 0]} maxBarSize={36} />
-                  <Bar dataKey="saldo" name="Saldo" fill="url(#gradSaldo)" radius={[6, 6, 6, 6]} maxBarSize={36} />
+                  {tipo !== "DESPESA" && <Bar dataKey="receitas" name="Receitas" fill="url(#gradRec)" radius={[6, 6, 0, 0]} maxBarSize={36} />}
+                  {tipo !== "RECEITA" && <Bar dataKey="despesas" name="Despesas" fill="url(#gradDesp)" radius={[6, 6, 0, 0]} maxBarSize={36} />}
+                  {tipo !== "RECEITA" && <Bar dataKey="pendente" name="Pendente" fill="url(#gradPend)" radius={[6, 6, 0, 0]} maxBarSize={36} />}
+                  {!tipo && <Bar dataKey="saldo" name="Saldo" fill="url(#gradSaldo)" radius={[6, 6, 6, 6]} maxBarSize={36} />}
                 </BarChart>
               )}
             </ResponsiveContainer>
           )}
         </ChartPanel>
 
-        <ChartPanel titulo="Gastos por categoria" subtitulo={periodo} extra={<span className="text-muted">Total {money(fatias.total)}</span>}>
+        <ChartPanel titulo={tipoPizza === "RECEITA" ? "Receitas por categoria" : "Gastos por categoria"} subtitulo={periodo} extra={<span className="text-muted">Total {money(fatias.total)}</span>}>
           {loading ? (
             <Carregando />
           ) : !fatias.lista.length ? (
-            <div className="flex h-full items-center justify-center text-sm text-muted">Sem gastos pagos no período.</div>
+            <div className="flex h-full items-center justify-center text-sm text-muted">{tipoPizza === "RECEITA" ? "Sem receitas recebidas no período." : "Sem gastos pagos no período."}</div>
           ) : (
             <div className="flex h-full flex-col gap-4 sm:flex-row sm:items-center">
               <div className="relative h-52 shrink-0 sm:h-full sm:w-[45%]">
@@ -308,6 +339,52 @@ export default function Dashboard({ ano, setAno }) {
             </div>
           )}
         </ChartPanel>
+      </div>
+
+      <div className="panel mt-4 overflow-x-auto p-0">
+        <div className="flex items-center justify-between gap-3 border-b border-line p-3">
+          <h3 className="font-semibold">
+            Lançamentos — {periodo}
+            {categoria ? ` · ${categoria.nome}` : ""}
+          </h3>
+          <span className="text-xs text-muted">{itensTabela.length} lançamento(s)</span>
+        </div>
+        <table className="w-full min-w-[820px] border-collapse">
+          <thead className="bg-black/20">
+            <tr>
+              <th className="table-cell">Mês</th>
+              <th className="table-cell">Descrição</th>
+              <th className="table-cell">Categoria</th>
+              <th className="table-cell">Tipo</th>
+              <th className="table-cell">Status</th>
+              <th className="table-cell text-center">Cont.</th>
+              <th className="table-cell text-right">Valor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {itensTabela.map((item, index) => (
+              <tr key={`${item.mesNome}-${item.id}-${index}`}>
+                <td className="table-cell">{item.mesNome}</td>
+                <td className="table-cell">{item.descricao}</td>
+                <td className="table-cell">
+                  {item.categoria || "-"}
+                  {item.subcategoria && <span className="block text-xs text-muted">{item.subcategoria}</span>}
+                </td>
+                <td className="table-cell">{item.tipo}</td>
+                <td className="table-cell">{item.status}</td>
+                <td className={`table-cell text-center ${item.contabiliza !== false ? "text-ok" : "text-danger"}`}>{item.contabiliza !== false ? "Sim" : "Não"}</td>
+                <td className={`table-cell text-right font-semibold ${item.tipo === "RECEITA" ? "text-ok" : "text-danger"}`}>{money(item.valor)}</td>
+              </tr>
+            ))}
+            {!itensTabela.length && (
+              <tr>
+                <td className="table-cell text-muted" colSpan={7}>
+                  Nenhum lançamento no filtro.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
     </section>

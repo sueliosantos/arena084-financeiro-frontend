@@ -1,4 +1,4 @@
-import { Check, ChevronDown, FileDown, Pencil, X } from "lucide-react";
+import { Check, ChevronDown, FileDown, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, dateBR, lerValor, money } from "../api.js";
 import EditarLancamentoModal from "../components/EditarLancamentoModal.jsx";
@@ -411,6 +411,20 @@ export default function Relatorio() {
     }
   };
 
+  const remover = async (item) => {
+    if (item.simulado) return;
+    if (!window.confirm(`Excluir o lançamento "${item.descricao}" de ${dateBR(item.data)} (${money(item.valor)})?`)) return;
+    setError("");
+    setSuccess("");
+    try {
+      await api.lancamentos.remover(item.id);
+      setRecarga((n) => n + 1);
+      setSuccess("Lançamento excluído.");
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const gerarPdf = (modelo) => {
     setPdfAberto(false);
     const desdeInicio = Number(mesInicio) === 0;
@@ -642,19 +656,18 @@ export default function Relatorio() {
       </div>
 
       <div className='panel mt-4 overflow-x-auto p-0'>
-        <table className='w-full min-w-[1000px] border-collapse'>
+        <table className='w-full min-w-[920px] border-collapse'>
           <thead className='bg-black/20'>
             <tr>
               <th className='table-cell'>Data</th>
               <th className='table-cell'>Descrição</th>
               <th className='table-cell'>Categoria</th>
               <th className='table-cell'>Subcategoria</th>
-              <th className='table-cell'>Tipo</th>
               <th className='table-cell'>Status</th>
               <th className='table-cell'>Obs</th>
               <th className='table-cell w-20 text-center'>CONT.</th>
               <th className='table-cell text-right'>Valor</th>
-              <th className='table-cell w-14' aria-label='Ações' />
+              <th className='table-cell w-24' aria-label='Ações' />
             </tr>
           </thead>
 
@@ -665,7 +678,6 @@ export default function Relatorio() {
                 <td className='table-cell'>{item.descricao}</td>
                 <td className='table-cell'>{item.categoria?.nome}</td>
                 <td className='table-cell text-muted'>{item.subcategoria?.nome || "-"}</td>
-                <td className='table-cell'>{item.tipo}</td>
                 <td className='table-cell'>{item.status}</td>
                 <td className='table-cell text-muted'>
                   {item.observacao || "-"}
@@ -685,21 +697,33 @@ export default function Relatorio() {
                   {money(item.valor)}
                 </td>
                 <td className='table-cell text-right'>
-                  <button
-                    className='btn-secondary h-8 w-8 p-0'
-                    type='button'
-                    onClick={() => setEditando(item)}
-                    title='Editar lançamento'
-                    aria-label='Editar lançamento'
-                  >
-                    <Pencil size={14} />
-                  </button>
+                  <div className='flex justify-end gap-1'>
+                    <button
+                      className='btn-secondary h-8 w-8 p-0'
+                      type='button'
+                      onClick={() => setEditando(item)}
+                      title='Editar lançamento'
+                      aria-label='Editar lançamento'
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      className='btn-danger h-8 w-8 p-0 disabled:cursor-not-allowed disabled:opacity-40'
+                      type='button'
+                      disabled={item.simulado}
+                      onClick={() => remover(item)}
+                      title={item.simulado ? "Recorrente previsto: exclua em Recorrentes" : "Excluir lançamento"}
+                      aria-label='Excluir lançamento'
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
 
             <tr className='bg-black/20'>
-              <td className='table-cell font-semibold' colSpan={8}>
+              <td className='table-cell font-semibold' colSpan={7}>
                 Receitas
               </td>
               <td className='table-cell text-right font-semibold text-ok'>
@@ -709,7 +733,7 @@ export default function Relatorio() {
             </tr>
 
             <tr className='bg-black/20'>
-              <td className='table-cell font-semibold' colSpan={8}>
+              <td className='table-cell font-semibold' colSpan={7}>
                 Despesas
               </td>
               <td className='table-cell text-right font-semibold text-danger'>
@@ -719,7 +743,7 @@ export default function Relatorio() {
             </tr>
 
             <tr className='bg-black/30'>
-              <td className='table-cell font-semibold' colSpan={8}>
+              <td className='table-cell font-semibold' colSpan={7}>
                 Total
               </td>
               <td
