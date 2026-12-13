@@ -1,6 +1,6 @@
-import { BarChart3, CalendarDays, ClipboardList, FolderTree, LogOut, Menu as MenuIcon, NotebookPen, Plus, Repeat, TrendingUp, Wallet, WalletCards, X } from "lucide-react";
+import { BarChart3, CalendarDays, ClipboardList, FolderTree, LogOut, Tags, Menu as MenuIcon, NotebookPen, Plus, Repeat, TrendingUp, Wallet, WalletCards, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import Categorias from "./pages/Categorias.jsx";
+import Categorias, { Subcategorias } from "./pages/Categorias.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Lancamentos from "./pages/Lancamentos.jsx";
 import Compras from "./pages/Compras.jsx";
@@ -18,7 +18,8 @@ const tabs = [
   { id: "vendas-ativos", label: "Vendas Ativos", icon: TrendingUp, component: VendasAtivos },
   { id: "recorrentes", label: "Recorrentes", icon: Repeat, component: Recorrentes },
   { id: "lista-compras", label: "Anotações", icon: NotebookPen, component: Compras },
-  { id: "categorias", label: "Categoria", icon: FolderTree, component: Categorias }
+  { id: "categorias", label: "Categoria", icon: FolderTree, component: Categorias },
+  { id: "subcategorias", label: "Subcategoria", icon: Tags, component: Subcategorias }
 ];
 
 export default function App() {

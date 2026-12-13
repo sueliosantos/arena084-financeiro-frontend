@@ -96,14 +96,12 @@ export default function Categorias() {
           </table>
         </div>
       </div>
-
-      <Subcategorias />
     </section>
   );
 }
 
 // Subcategorias sao livres (nao dependem da categoria) e opcionais no lancamento.
-function Subcategorias() {
+export function Subcategorias() {
   const [items, setItems] = useState([]);
   const [nome, setNome] = useState("");
   const [editing, setEditing] = useState(null);
@@ -155,9 +153,9 @@ function Subcategorias() {
   };
 
   return (
-    <div className="mt-8">
-      <h2 className="text-lg font-bold">Subcategorias</h2>
-      <p className="text-xs text-muted">Opcionais no lançamento e livres: valem para qualquer categoria. Também dá para criar digitando um nome novo no lançamento.</p>
+    <section>
+      <PageTitle title="Subcategorias" />
+      <p className="-mt-2 text-xs text-muted">Opcionais no lançamento e livres: valem para qualquer categoria. Também dá para criar digitando um nome novo no lançamento.</p>
       <Notice error={error} success={success} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[360px_1fr]">
@@ -222,6 +220,6 @@ function Subcategorias() {
           </table>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

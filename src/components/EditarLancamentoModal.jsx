@@ -1,4 +1,4 @@
-import { Save, X } from "lucide-react";
+import { Check, Save, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, dateInput, valorDigitado } from "../api.js";
 
@@ -85,7 +85,6 @@ export default function EditarLancamentoModal({ item, categorias, onSalvar, onFe
 export function CamposLancamento({ valores, onChange, categorias }) {
   const set = (campo, valor) => onChange({ ...valores, [campo]: valor });
   const filtradas = categorias.filter((cat) => cat.tipo === valores.tipo);
-  const subcategorias = useSubcategorias();
 
   return (
     <>
@@ -113,23 +112,95 @@ export function CamposLancamento({ valores, onChange, categorias }) {
           </option>
         ))}
       </select>
-      <input
-        className="field"
-        list="lista-subcategorias"
-        placeholder="Subcategoria (opcional)"
-        value={valores.subcategoria ?? ""}
-        onChange={(event) => set("subcategoria", event.target.value)}
-        title="Escolha uma da lista ou digite uma nova"
-      />
-      <datalist id="lista-subcategorias">
-        {subcategorias.map((sub) => (
-          <option key={sub.id} value={sub.nome} />
-        ))}
-      </datalist>
+      <CampoSubcategoria valor={valores.subcategoria ?? ""} onChange={(nome) => set("subcategoria", nome)} />
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={valores.contabiliza} onChange={(event) => set("contabiliza", event.target.checked)} />
         Contabiliza nos totais e gráficos
       </label>
     </>
+  );
+}
+
+const NOVA = "__nova__";
+
+// Subcategoria opcional: lista das cadastradas + "Incluir nova", que salva na hora (sempre em maiusculas).
+function CampoSubcategoria({ valor, onChange }) {
+  const subcategorias = useSubcategorias();
+  const [criando, setCriando] = useState(false);
+  const [nome, setNome] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState("");
+  // Nome antigo que nao esta na lista (ex.: removida) continua aparecendo.
+  const existe = !valor || subcategorias.some((sub) => sub.nome === valor);
+
+  const salvar = async () => {
+    const limpo = nome.trim().toLocaleUpperCase("pt-BR");
+    if (!limpo) return;
+    setSalvando(true);
+    setErro("");
+    try {
+      const jaTem = subcategorias.find((sub) => sub.nome === limpo);
+      if (!jaTem) await api.subcategorias.criar({ nome: limpo });
+      onChange(limpo);
+      setCriando(false);
+      setNome("");
+    } catch (err) {
+      setErro(err.message);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  if (criando) {
+    return (
+      <div className="space-y-1">
+        <div className="flex gap-2">
+          <input
+            className="field flex-1"
+            autoFocus
+            placeholder="Nova subcategoria"
+            value={nome}
+            onChange={(event) => setNome(event.target.value.toLocaleUpperCase("pt-BR"))}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                salvar();
+              }
+              if (event.key === "Escape") setCriando(false);
+            }}
+          />
+          <button className="btn-secondary h-10 w-10 shrink-0 p-0" type="button" onClick={salvar} disabled={salvando || !nome.trim()} title="Salvar subcategoria" aria-label="Salvar subcategoria">
+            <Check size={16} />
+          </button>
+          <button className="btn-secondary h-10 w-10 shrink-0 p-0" type="button" onClick={() => setCriando(false)} title="Cancelar" aria-label="Cancelar">
+            <X size={16} />
+          </button>
+        </div>
+        {erro && <p className="text-xs text-danger">{erro}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <select
+      className="field"
+      value={valor}
+      onChange={(event) => {
+        if (event.target.value === NOVA) {
+          setCriando(true);
+          return;
+        }
+        onChange(event.target.value);
+      }}
+    >
+      <option value="">Subcategoria (opcional)</option>
+      {!existe && <option value={valor}>{valor}</option>}
+      {subcategorias.map((sub) => (
+        <option key={sub.id} value={sub.nome}>
+          {sub.nome}
+        </option>
+      ))}
+      <option value={NOVA}>+ Incluir nova subcategoria</option>
+    </select>
   );
 }
