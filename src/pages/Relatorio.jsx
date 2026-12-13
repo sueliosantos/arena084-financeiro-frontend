@@ -32,7 +32,7 @@ const escapar = (texto) =>
 
 // Abre o relatorio agrupado por categoria numa janela propria, em fundo branco,
 // e chama a impressao (o usuario escolhe "Salvar como PDF").
-function imprimirPorCategoria({ itens, periodo, filtros, receitas, despesas, total }) {
+function imprimirPorCategoria({ itens, periodo, filtros, receitas, despesas, total, totalReal }) {
   const grupos = new Map();
   for (const item of itens) {
     const nome = item.categoria?.nome || "Sem categoria";
@@ -80,13 +80,13 @@ function imprimirPorCategoria({ itens, periodo, filtros, receitas, despesas, tot
   <thead><tr><th>Categoria</th><th class="num">Qtd</th><th class="num">Total</th><th class="num">%</th></tr></thead><tbody>${resumo}</tbody></table></div>
   <h2>Lançamentos por categoria</h2>
   ${detalhes || "<p>Nenhum lançamento no filtro.</p>"}`;
-  return abrirImpressao({ titulo: "Relatório por categoria", periodo, filtros, corpo, receitas, despesas, total });
+  return abrirImpressao({ titulo: "Relatório por categoria", periodo, filtros, corpo, receitas, despesas, total, totalReal });
 }
 
 const colunasLancamentos = `<colgroup><col style="width:12%"><col style="width:30%"><col style="width:17%"><col style="width:11%"><col style="width:16%"><col style="width:14%"></colgroup>`;
 
 // Relatorio mes a mes: sintetico (so o somatorio de cada mes) ou analitico (lancamentos agrupados por mes).
-function imprimirPorMes({ meses, sintetico, periodo, filtros, receitas, despesas, total }) {
+function imprimirPorMes({ meses, sintetico, periodo, filtros, receitas, despesas, total, totalReal }) {
   const classe = (v) => (v >= 0 ? "rec" : "desp");
   const qtd = meses.reduce((s, g) => s + g.itens.length, 0);
   const resumo = `<div class="resumo"><table><colgroup><col style="width:28%"><col style="width:12%"><col style="width:20%"><col style="width:20%"><col style="width:20%"></colgroup>
@@ -132,11 +132,12 @@ function imprimirPorMes({ meses, sintetico, periodo, filtros, receitas, despesas
     receitas,
     despesas,
     total,
+    totalReal,
   });
 }
 
 // Abre o relatorio numa janela propria, em fundo branco, e chama a impressao (o usuario escolhe "Salvar como PDF").
-function abrirImpressao({ titulo, periodo, filtros, corpo, receitas, despesas, total }) {
+function abrirImpressao({ titulo, periodo, filtros, corpo, receitas, despesas, total, totalReal }) {
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escapar(titulo)} - ${escapar(periodo)}</title>
   <style>
     *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -158,7 +159,7 @@ function abrirImpressao({ titulo, periodo, filtros, corpo, receitas, despesas, t
     .st{display:inline-block;padding:1px 7px;border-radius:999px;font-size:9.5px;font-weight:bold}
     .st.pago{background:#dcfce7;color:#166534} .st.pend{background:#fef3c7;color:#92400e}
     .totais{margin:22px 0 0 auto;max-width:340px;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden}
-    .totais td{font-size:13px;padding:7px 12px} .totais tr:last-child td{font-weight:bold;background:#18181b;color:#fff}
+    .totais td{font-size:13px;padding:7px 12px} .totais tr.tot td{font-weight:bold;background:#18181b;color:#fff} .totais tr.real td{font-weight:bold;background:#1d4ed8;color:#fff}
     .nota{color:#64748b;font-size:9.5px;margin-top:6px;text-align:right;text-transform:none}
     .resumo tr.soma td{font-weight:bold;background:#18181b;color:#fff}
     small.sub{color:#64748b;font-size:9.5px}
@@ -170,9 +171,10 @@ function abrirImpressao({ titulo, periodo, filtros, corpo, receitas, despesas, t
   <table class="totais"><tbody>
     <tr><td>Receitas</td><td class="num rec">${money(receitas)}</td></tr>
     <tr><td>Despesas</td><td class="num desp">${money(despesas)}</td></tr>
-    <tr><td>Total</td><td class="num">${money(total)}</td></tr>
+    <tr class="tot"><td>Total</td><td class="num">${money(total)}</td></tr>
+    <tr class="real"><td>Total real</td><td class="num">${money(totalReal)}</td></tr>
   </tbody></table>
-  <p class="nota">Totais finais consideram só lançamentos pagos e contabilizados (em cinza: não contabiliza).</p>
+  <p class="nota">Total: só lançamentos pagos e contabilizados (em cinza: não contabiliza). Total real: todos os pagos, inclusive os que não contabilizam.</p>
   <script>window.onload=function(){window.print()}</script>
   </body></html>`;
 
@@ -367,15 +369,21 @@ export default function Relatorio() {
       .filter((item) => item.tipo === "DESPESA")
       .reduce((sum, item) => sum + Number(item.valor), 0);
 
+    // Total real: todos os pagos, inclusive os marcados como nao contabiliza.
+    const totalReal = lista
+      .filter((item) => item.status !== "PENDENTE")
+      .reduce((sum, item) => sum + (item.tipo === "RECEITA" ? 1 : -1) * Number(item.valor), 0);
+
     return {
       receitas,
       despesas,
       total: receitas - despesas,
+      totalReal,
     };
     };
   }, [categoriaIds]);
 
-  const { receitas, despesas, total } = useMemo(() => somar(filtered), [filtered, somar]);
+  const { receitas, despesas, total, totalReal } = useMemo(() => somar(filtered), [filtered, somar]);
 
   const salvarEdicao = async (dados) => {
     setError("");
@@ -444,7 +452,7 @@ export default function Relatorio() {
       .join(" · ");
     let ok;
     if (modelo === "categoria") {
-      ok = imprimirPorCategoria({ itens: filtered, periodo, filtros, receitas, despesas, total });
+      ok = imprimirPorCategoria({ itens: filtered, periodo, filtros, receitas, despesas, total, totalReal });
     } else {
       const grupos = new Map();
       // Chave ano*100+mes: desde o inicio junta varios anos sem misturar os meses.
@@ -461,7 +469,7 @@ export default function Relatorio() {
           itens,
           ...somar(itens),
         }));
-      ok = imprimirPorMes({ meses, sintetico: modelo === "mes-sintetico", periodo, filtros, receitas, despesas, total });
+      ok = imprimirPorMes({ meses, sintetico: modelo === "mes-sintetico", periodo, filtros, receitas, despesas, total, totalReal });
     }
     if (!ok) {
       setError("O navegador bloqueou a janela do relatório. Permita pop-ups para este site.");
@@ -753,6 +761,17 @@ export default function Relatorio() {
               >
                 {money(total)}
               </td>
+              <td className='table-cell' />
+            </tr>
+
+            <tr className='bg-blue-500/10'>
+              <td className='table-cell font-semibold text-blue-400' colSpan={7}>
+                Total real
+                <span className='ml-2 text-xs font-normal normal-case text-muted'>
+                  (inclui os que não contabilizam)
+                </span>
+              </td>
+              <td className='table-cell text-right font-bold text-blue-400'>{money(totalReal)}</td>
               <td className='table-cell' />
             </tr>
           </tbody>
