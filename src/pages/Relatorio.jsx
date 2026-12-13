@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, dateBR, lerValor, money } from "../api.js";
 import EditarLancamentoModal from "../components/EditarLancamentoModal.jsx";
 import Notice from "../components/Notice.jsx";
-import PageTitle from "../components/PageTitle.jsx";
 
 const monthNames = [
   "Janeiro",
@@ -457,10 +456,9 @@ export default function Relatorio() {
 
   return (
     <section>
-      <PageTitle
-        title='Relatório'
-        actions={
-          <div className='grid gap-2 sm:grid-cols-3 xl:grid-cols-[150px_150px_100px_170px_170px_200px_200px]'>
+      {/* Sem titulo: os filtros ocupam a linha inteira. */}
+      {
+          <div className='grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7'>
             <select
               className='field'
               value={mesInicio}
@@ -592,8 +590,7 @@ export default function Relatorio() {
               )}
             </div>
           </div>
-        }
-      />
+      }
 
       <Notice error={error} success={success} />
 

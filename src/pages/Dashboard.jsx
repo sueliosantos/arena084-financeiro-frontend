@@ -23,9 +23,9 @@ const moneyCurto = (valor) => {
 
 const pct = (v) => `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
-// Mesmas regras do resumo do backend: so conta o que contabiliza; receitas/despesas so pagas; pendente = despesas nao pagas.
-function totaisDosItens(itens) {
-  const validos = itens.filter((item) => item.contabiliza !== false);
+// Receitas/despesas so pagas; pendente = despesas nao pagas. "So contabiliza" tira os marcados para nao entrar nos totais.
+function totaisDosItens(itens, soContabiliza) {
+  const validos = soContabiliza ? itens.filter((item) => item.contabiliza !== false) : itens;
   const soma = (lista) => lista.reduce((total, item) => total + Number(item.valor), 0);
   const receitas = soma(validos.filter((item) => item.status === "PAGO" && item.tipo === "RECEITA"));
   const despesas = soma(validos.filter((item) => item.status === "PAGO" && item.tipo === "DESPESA"));
@@ -38,6 +38,9 @@ export default function Dashboard({ ano, setAno }) {
   const [mesInicio, setMesInicio] = useState(mesAtual);
   const [mesFim, setMesFim] = useState(mesAtual);
   const [categoriaId, setCategoriaId] = useState("");
+  // Padrao: mostra tudo (inclusive os marcados "nao contabiliza", ex.: supermercado).
+  const [soContabiliza, setSoContabiliza] = useState(false);
+  const [fatiaHover, setFatiaHover] = useState(null);
   const [categorias, setCategorias] = useState([]);
   const [meses, setMeses] = useState([]);
   const [error, setError] = useState("");
@@ -80,10 +83,10 @@ export default function Dashboard({ ano, setAno }) {
     () =>
       meses.map((item) => {
         const itens = categoriaId ? item.itens.filter((i) => String(i.categoriaId) === String(categoriaId)) : item.itens;
-        const totais = totaisDosItens(itens);
+        const totais = totaisDosItens(itens, soContabiliza);
         return { mes: item.mes, nome: monthNames[item.mes - 1], itens, ...totais, valorCategoria: categoriaReceita ? totais.receitas : totais.despesas };
       }),
-    [meses, categoriaId, categoriaReceita]
+    [meses, categoriaId, categoriaReceita, soContabiliza]
   );
 
   const totals = useMemo(
@@ -105,7 +108,7 @@ export default function Dashboard({ ano, setAno }) {
     const porCategoria = new Map();
     for (const m of meses) {
       for (const item of m.itens) {
-        if (item.contabiliza === false || item.status !== "PAGO" || item.tipo !== "DESPESA") continue;
+        if ((soContabiliza && item.contabiliza === false) || item.status !== "PAGO" || item.tipo !== "DESPESA") continue;
         const chave = item.categoriaId ?? item.categoria ?? "-";
         const atual = porCategoria.get(chave) || { id: item.categoriaId, nome: item.categoria || "Sem categoria", valor: 0 };
         atual.valor += Number(item.valor);
@@ -120,9 +123,10 @@ export default function Dashboard({ ano, setAno }) {
       fatiasFinal = [...lista.slice(0, MAX_FATIAS), { id: "outras", nome: `Outras (${resto.length})`, valor: resto.reduce((s, f) => s + f.valor, 0) }];
     }
     return { total, lista: fatiasFinal.map((f, i) => ({ ...f, cor: CORES_PIZZA[i % CORES_PIZZA.length], parte: total ? f.valor / total : 0 })) };
-  }, [meses]);
+  }, [meses, soContabiliza]);
 
-  const destaque = fatias.lista.find((f) => categoriaId && String(f.id) === String(categoriaId)) || fatias.lista[0];
+  const destaque =
+    (fatiaHover != null && fatias.lista[fatiaHover]) || fatias.lista.find((f) => categoriaId && String(f.id) === String(categoriaId)) || fatias.lista[0];
 
   const periodo = Number(mesInicio) === Number(mesFim) ? monthNames[mesInicio - 1] : `${monthNames[mesInicio - 1]} a ${monthNames[mesFim - 1]}`;
   const totalCategoria = categoriaReceita ? totals.receitas : totals.despesas;
@@ -133,7 +137,7 @@ export default function Dashboard({ ano, setAno }) {
       <PageTitle
         title="Dashboard"
         actions={
-          <div className="grid grid-cols-2 gap-2 sm:flex">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
             <input className="field w-full sm:w-28" type="number" value={ano} onChange={(event) => setAno(event.target.value)} />
             <select className="field w-full sm:w-32" value={mesInicio} onChange={(event) => setMesInicio(Number(event.target.value))} title="Mês inicial">
               {monthNames.map((name, index) => (
@@ -156,6 +160,10 @@ export default function Dashboard({ ano, setAno }) {
                   {cat.nome}
                 </option>
               ))}
+            </select>
+            <select className="field w-full sm:w-52" value={soContabiliza ? "1" : ""} onChange={(event) => setSoContabiliza(event.target.value === "1")} title="Quais lançamentos entram nos gráficos">
+              <option value="">Todos os lançamentos</option>
+              <option value="1">Só os que contabilizam</option>
             </select>
           </div>
         }
@@ -241,40 +249,61 @@ export default function Dashboard({ ano, setAno }) {
             <div className="flex h-full items-center justify-center text-sm text-muted">Sem gastos pagos no período.</div>
           ) : (
             <div className="flex h-full flex-col gap-4 sm:flex-row sm:items-center">
-              <div className="relative h-56 shrink-0 sm:h-full sm:w-1/2">
+              <div className="relative h-52 shrink-0 sm:h-full sm:w-[45%]">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={fatias.lista} dataKey="valor" nameKey="nome" innerRadius="62%" outerRadius="92%" paddingAngle={2} stroke="none" startAngle={90} endAngle={-270}>
-                      {fatias.lista.map((f) => (
-                        <Cell key={f.nome} fill={f.cor} opacity={!categoriaId || String(f.id) === String(categoriaId) ? 1 : 0.25} />
-                      ))}
+                    <Pie
+                      data={fatias.lista}
+                      dataKey="valor"
+                      nameKey="nome"
+                      innerRadius="66%"
+                      outerRadius="94%"
+                      paddingAngle={2}
+                      cornerRadius={4}
+                      stroke="none"
+                      startAngle={90}
+                      endAngle={-270}
+                      onMouseEnter={(_, index) => setFatiaHover(index)}
+                      onMouseLeave={() => setFatiaHover(null)}
+                    >
+                      {fatias.lista.map((f, index) => {
+                        const ativa = fatiaHover != null ? fatiaHover === index : !categoriaId || String(f.id) === String(categoriaId);
+                        return <Cell key={f.nome} fill={f.cor} opacity={ativa ? 1 : 0.25} />;
+                      })}
                     </Pie>
-                    <Tooltip formatter={(value, nome) => [`${money(value)} (${pct(fatias.total ? value / fatias.total : 0)})`, nome]} contentStyle={tooltipStyle} />
                   </PieChart>
                 </ResponsiveContainer>
                 {destaque && (
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="text-2xl font-bold" style={{ color: destaque.cor }}>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-[22%] text-center">
+                    <span className="text-2xl font-bold leading-none" style={{ color: destaque.cor }}>
                       {pct(destaque.parte)}
                     </span>
-                    <span className="max-w-[60%] truncate text-[10px] font-semibold tracking-wider text-muted">{destaque.nome}</span>
+                    <span className="mt-1 line-clamp-2 text-[10px] font-semibold leading-tight tracking-wider text-zinc-300">{destaque.nome}</span>
+                    <span className="mt-0.5 text-[10px] text-muted">{money(destaque.valor)}</span>
                   </div>
                 )}
               </div>
-              <ul className="min-w-0 flex-1 space-y-1.5 overflow-y-auto text-xs">
-                {fatias.lista.map((f) => (
-                  <li
-                    key={f.nome}
-                    className={`flex items-center gap-2 rounded-lg px-2 py-1 ${categoriaId && String(f.id) === String(categoriaId) ? "bg-white/[0.06]" : ""}`}
-                    title={money(f.valor)}
-                  >
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: f.cor }} />
-                    <span className="min-w-0 flex-1 truncate">{f.nome}</span>
-                    <span className="font-semibold" style={{ color: f.cor }}>
-                      {pct(f.parte)}
-                    </span>
-                  </li>
-                ))}
+              <ul className="min-w-0 flex-1 space-y-1 overflow-y-auto pr-1">
+                {fatias.lista.map((f, index) => {
+                  const selecionada = categoriaId && String(f.id) === String(categoriaId);
+                  return (
+                    <li
+                      key={f.nome}
+                      className={`flex items-start gap-2.5 rounded-lg px-2 py-1.5 transition ${selecionada || fatiaHover === index ? "bg-white/[0.06]" : ""}`}
+                      onMouseEnter={() => setFatiaHover(index)}
+                      onMouseLeave={() => setFatiaHover(null)}
+                    >
+                      <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: f.cor }} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-semibold leading-tight">{f.nome}</span>
+                        <span className="block text-[11px] text-muted">{money(f.valor)}</span>
+                      </span>
+                      <span className="text-xs font-bold" style={{ color: f.cor }}>
+                        {pct(f.parte)}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
