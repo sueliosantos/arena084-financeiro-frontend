@@ -1,8 +1,9 @@
-import { FileDown, FileUp, Pencil, Plus, Save, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, FileDown, Pencil, Plus, Save, Scale, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { api, dateBR, dateInput, lerValor, money, valorDigitado } from "../api.js";
 import Notice from "../components/Notice.jsx";
 import PageTitle from "../components/PageTitle.jsx";
+import ContaRealAtivos from "./ContaRealAtivos.jsx";
 
 const TODOS = "TODOS";
 
@@ -64,7 +65,9 @@ export default function VendasAtivos({ ano }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const arquivoRef = useRef(null);
+  // "vendas" = lista de vendas; "conta" = conta real (somatório por ativo + dividendos).
+  const [aba, setAba] = useState("vendas");
+  const [linhasConta, setLinhasConta] = useState([]);
 
   const carregar = async () => setVendas(await api.vendasAtivos.listar());
 
@@ -146,29 +149,14 @@ export default function VendasAtivos({ ano }) {
     setSuccess("Venda excluída.");
   });
 
-  const importar = avisar(async (event) => {
-    const arquivo = event.target.files?.[0];
-    event.target.value = "";
-    if (!arquivo) return;
-    setOcupado(true);
-    try {
-      const XLSX = await import("xlsx");
-      const workbook = XLSX.read(await arquivo.arrayBuffer());
-      const linhas = lerPlanilha(XLSX, workbook);
-      if (!linhas.length) throw new Error("Nenhuma venda encontrada. A planilha precisa de um cabeçalho com DATA, ATIVO (ou FII), QTD, VALOR COMPRA, VALOR VENDA e TIPO.");
-      if (!window.confirm(`${linhas.length} venda(s) encontrada(s). Importar? Elas serão somadas às já cadastradas.`)) return;
-      const { importadas } = await api.vendasAtivos.importar(linhas);
-      await carregar();
-      setSuccess(`${importadas} venda(s) importada(s).`);
-    } finally {
-      setOcupado(false);
-    }
-  });
-
   const exportar = avisar(async () => {
     setOcupado(true);
     try {
       const XLSX = await import("xlsx");
+      if (aba === "conta") {
+        exportarConta(XLSX, linhasConta);
+        return;
+      }
       const cabecalho = ["DATA", "ATIVO", "QTD", "VALOR COMPRA", "VALOR VENDA", "TOTAL COMPRA", "TOTAL VENDA", "TIPO", "LUCRO/PREJUIZO", "OBS"];
       const linhas = filtradas.map((v) => {
         const { totalCompra, totalVenda, resultado } = calcular(v);
@@ -210,12 +198,20 @@ export default function VendasAtivos({ ano }) {
         title="Vendas de ativos"
         actions={
           <div className="grid grid-cols-3 gap-2 sm:flex">
-            <input ref={arquivoRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={importar} />
-            <button className="btn-secondary" type="button" disabled={ocupado} onClick={() => arquivoRef.current?.click()}>
-              <FileUp size={16} />
-              Importar<span className="hidden sm:inline"> Excel</span>
+            <button
+              className={aba === "conta" ? "btn" : "btn-secondary"}
+              type="button"
+              onClick={() => setAba(aba === "conta" ? "vendas" : "conta")}
+            >
+              {aba === "conta" ? <ArrowLeft size={16} /> : <Scale size={16} />}
+              {aba === "conta" ? "Vendas" : "Conta real"}
             </button>
-            <button className="btn-secondary" type="button" disabled={ocupado || !filtradas.length} onClick={exportar}>
+            <button
+              className="btn-secondary"
+              type="button"
+              disabled={ocupado || (aba === "conta" ? !linhasConta.length : !filtradas.length)}
+              onClick={exportar}
+            >
               <FileDown size={16} />
               Exportar<span className="hidden sm:inline"> Excel</span>
             </button>
@@ -227,6 +223,31 @@ export default function VendasAtivos({ ano }) {
         }
       />
 
+      <div className="sem-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-white/[0.08] bg-white/[0.03] p-1 sm:w-fit">
+        {[
+          ["vendas", "Vendas"],
+          ["conta", "Conta real"]
+        ].map(([valor, rotulo]) => (
+          <button
+            key={valor}
+            type="button"
+            onClick={() => setAba(valor)}
+            className={`h-9 flex-1 shrink-0 rounded-xl px-5 text-xs font-semibold transition sm:flex-none ${
+              aba === valor ? "bg-white text-zinc-950" : "text-muted hover:bg-white/[0.06] hover:text-ink"
+            }`}
+          >
+            {rotulo}
+          </button>
+        ))}
+      </div>
+
+      {aba === "conta" ? (
+        <>
+          <Notice error={error} success={success} />
+          <ContaRealAtivos vendas={vendas} tipos={tipos} onErro={setError} onLinhas={setLinhasConta} />
+        </>
+      ) : (
+      <>
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <div className="sem-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-white/[0.08] bg-white/[0.03] p-1">
           {[TODOS, ...anos.map(String)].map((opcao) => (
@@ -340,7 +361,7 @@ export default function VendasAtivos({ ano }) {
             {!filtradas.length && (
               <tr>
                 <td className="table-cell py-10 text-center text-muted" colSpan={11}>
-                  Nenhuma venda no filtro. Use "Importar Excel" ou "Nova venda".
+                  Nenhuma venda no filtro. Use "Nova venda".
                 </td>
               </tr>
             )}
@@ -363,6 +384,8 @@ export default function VendasAtivos({ ano }) {
           )}
         </table>
       </div>
+      </>
+      )}
 
       {editando && <VendaModal venda={editando} tipos={tipos} onSalvar={salvar} onFechar={() => setEditando(null)} />}
     </section>
@@ -490,59 +513,22 @@ function VendaModal({ venda, tipos, onSalvar, onFechar }) {
   );
 }
 
-// Le a primeira aba com cabecalho "DATA" e mapeia as colunas pelo nome (as calculadas sao ignoradas).
-function lerPlanilha(XLSX, workbook) {
-  const COLUNAS = {
-    data: ["DATA"],
-    ativo: ["ATIVO", "FII"],
-    quantidade: ["QTD", "QUANTIDADE"],
-    valorCompra: ["VALOR COMPRA"],
-    valorVenda: ["VALOR VENDA"],
-    tipo: ["TIPO"],
-    observacao: ["OBS", "OBSERVACAO", "COLUNA 1"]
-  };
-
-  for (const nome of workbook.SheetNames) {
-    const linhas = XLSX.utils.sheet_to_json(workbook.Sheets[nome], { header: 1, raw: true, defval: null });
-    const iCabecalho = linhas.findIndex((linha) => linha.some((celula) => normalizar(celula) === "DATA"));
-    if (iCabecalho < 0) continue;
-
-    const cabecalho = linhas[iCabecalho].map(normalizar);
-    const indice = Object.fromEntries(Object.entries(COLUNAS).map(([campo, nomes]) => [campo, cabecalho.findIndex((c) => nomes.includes(c))]));
-    if (["data", "ativo", "quantidade", "valorCompra", "valorVenda"].some((campo) => indice[campo] < 0)) continue;
-
-    const celula = (linha, campo) => (indice[campo] < 0 ? null : linha[indice[campo]]);
-    return linhas
-      .slice(iCabecalho + 1)
-      .filter((linha) => celula(linha, "ativo") && celula(linha, "data"))
-      .filter((linha) => normalizar(celula(linha, "ativo")) !== "TOTAL")
-      .map((linha) => ({
-        data: lerData(XLSX, celula(linha, "data")),
-        ativo: String(celula(linha, "ativo")).trim(),
-        quantidade: lerNumero(celula(linha, "quantidade")),
-        valorCompra: lerNumero(celula(linha, "valorCompra")),
-        valorVenda: lerNumero(celula(linha, "valorVenda")),
-        tipo: String(celula(linha, "tipo") ?? "").trim() || "OUTRO",
-        observacao: celula(linha, "observacao") == null ? "" : String(celula(linha, "observacao")).trim()
-      }));
+// Conta real: uma linha por ativo, com dividendos e total real.
+function exportarConta(XLSX, linhas) {
+  const cabecalho = ["ATIVO", "TIPO", "VENDAS", "TOTAL COMPRA", "TOTAL VENDA", "PERDA/GANHO", "DIVIDENDOS", "TOTAL REAL"];
+  const corpo = linhas.map((l) => [l.ativo, l.tipo, l.vendas, l.compra, l.venda, l.resultado, l.dividendo, l.real]);
+  const soma = (campo) => linhas.reduce((t, l) => t + l[campo], 0);
+  corpo.push(["TOTAL", null, null, soma("compra"), soma("venda"), soma("resultado"), soma("dividendo"), soma("real")]);
+  const ws = XLSX.utils.aoa_to_sheet([cabecalho, ...corpo]);
+  ws["!cols"] = [12, 10, 8, 14, 14, 14, 14, 14].map((wch) => ({ wch }));
+  const range = XLSX.utils.decode_range(ws["!ref"]);
+  for (let r = 1; r <= range.e.r; r += 1) {
+    for (let c = 3; c <= 7; c += 1) {
+      const cell = ws[XLSX.utils.encode_cell({ r, c })];
+      if (cell && cell.t === "n") cell.z = "#,##0.00";
+    }
   }
-  return [];
-}
-
-function lerData(XLSX, valor) {
-  const doisDigitos = (n) => String(n).padStart(2, "0");
-  if (typeof valor === "number") {
-    const { y, m, d } = XLSX.SSF.parse_date_code(valor);
-    return `${y}-${doisDigitos(m)}-${doisDigitos(d)}`;
-  }
-  if (valor instanceof Date) return `${valor.getFullYear()}-${doisDigitos(valor.getMonth() + 1)}-${doisDigitos(valor.getDate())}`;
-  const br = String(valor).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (br) return `${br[3]}-${doisDigitos(br[2])}-${doisDigitos(br[1])}`;
-  return String(valor).slice(0, 10);
-}
-
-function lerNumero(valor) {
-  if (typeof valor === "number") return valor;
-  const texto = String(valor ?? "").replace(/[^\d,.-]/g, "");
-  return Number(texto.includes(",") ? texto.replace(/\./g, "").replace(",", ".") : texto);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "CONTA REAL");
+  XLSX.writeFile(wb, "CONTA REAL ATIVOS.xlsx");
 }
