@@ -100,7 +100,7 @@ export default function Lancamentos() {
   const toggleStatus = async (item) => {
     const status = item.status === "PAGO" ? "PENDENTE" : "PAGO";
     if (item.simulado) {
-      await api.lancamentos.materializarRecorrente({ recorrenteId: item.recorrenteId, mes, ano, status, observacao: item.observacao, contabiliza: item.contabiliza !== false });
+      await api.lancamentos.materializarRecorrente({ recorrenteId: item.recorrenteId, mes, ano, status, observacao: item.observacao });
     } else {
       await api.lancamentos.atualizar(item.id, { status });
     }

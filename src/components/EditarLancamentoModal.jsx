@@ -10,8 +10,7 @@ export const formLancamentoVazio = {
   data: dateInput(new Date()),
   status: "PAGO",
   categoriaId: "",
-  subcategoria: "",
-  contabiliza: true
+  subcategoria: ""
 };
 
 export const formDoLancamento = (item) => ({
@@ -22,8 +21,7 @@ export const formDoLancamento = (item) => ({
   data: dateInput(item.data),
   status: item.status,
   categoriaId: item.categoriaId ? String(item.categoriaId) : "",
-  subcategoria: item.subcategoria?.nome || "",
-  contabiliza: item.contabiliza !== false
+  subcategoria: item.subcategoria?.nome || ""
 });
 
 // Lista de subcategorias para sugestao; recarrega quando um lancamento cria uma nova.
@@ -46,9 +44,11 @@ export function useSubcategorias() {
   return itens;
 }
 
-// Modal de edicao usado em Lancamentos e no Relatorio. onSalvar(dados) devolve true quando salvou.
+// Modal de edicao usado em Lancamentos, Movimentacao Mes e Relatorio. onSalvar(dados) devolve true quando salvou.
 export default function EditarLancamentoModal({ item, categorias, onSalvar, onFechar }) {
   const [valores, setValores] = useState(() => formDoLancamento(item));
+  // Despesa antiga marcada (no check que saiu da tela) para nao contar no saldo.
+  const foraDoSaldo = item.tipo === "DESPESA" && !item.subcategoria && item.contabiliza === false;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -67,7 +67,7 @@ export default function EditarLancamentoModal({ item, categorias, onSalvar, onFe
             <X size={16} />
           </button>
         </div>
-        <CamposLancamento valores={valores} onChange={setValores} categorias={categorias} />
+        <CamposLancamento valores={valores} onChange={setValores} categorias={categorias} foraDoSaldo={foraDoSaldo} />
         <div className="flex justify-end gap-2">
           <button className="btn-secondary" type="button" onClick={onFechar}>
             Cancelar
@@ -82,7 +82,7 @@ export default function EditarLancamentoModal({ item, categorias, onSalvar, onFe
   );
 }
 
-export function CamposLancamento({ valores, onChange, categorias }) {
+export function CamposLancamento({ valores, onChange, categorias, foraDoSaldo = false }) {
   const set = (campo, valor) => onChange({ ...valores, [campo]: valor });
   const filtradas = categorias.filter((cat) => cat.tipo === valores.tipo);
 
@@ -112,11 +112,12 @@ export function CamposLancamento({ valores, onChange, categorias }) {
           </option>
         ))}
       </select>
-      <CampoSubcategoria valor={valores.subcategoria ?? ""} onChange={(nome) => set("subcategoria", nome)} />
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={valores.contabiliza} onChange={(event) => set("contabiliza", event.target.checked)} />
-        Contabiliza nos totais e gráficos
-      </label>
+      <CampoSubcategoria
+        valor={valores.subcategoria ?? ""}
+        onChange={(nome) => set("subcategoria", nome)}
+        despesa={valores.tipo === "DESPESA"}
+        foraDoSaldo={foraDoSaldo}
+      />
     </>
   );
 }
@@ -124,14 +125,18 @@ export function CamposLancamento({ valores, onChange, categorias }) {
 const NOVA = "__nova__";
 
 // Subcategoria opcional: lista das cadastradas + "Incluir nova", que salva na hora (sempre em maiusculas).
-function CampoSubcategoria({ valor, onChange }) {
+// Na despesa, e ela que diz se o valor sai do saldo do mes.
+function CampoSubcategoria({ valor, onChange, despesa, foraDoSaldo }) {
   const subcategorias = useSubcategorias();
   const [criando, setCriando] = useState(false);
   const [nome, setNome] = useState("");
+  const [desconta, setDesconta] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   // Nome antigo que nao esta na lista (ex.: removida) continua aparecendo.
-  const existe = !valor || subcategorias.some((sub) => sub.nome === valor);
+  const escolhida = subcategorias.find((sub) => sub.nome === valor);
+  const existe = !valor || Boolean(escolhida);
+  const descontaDoSaldo = valor ? escolhida?.descontaSaldo === true : !foraDoSaldo;
 
   const salvar = async () => {
     const limpo = nome.trim().toLocaleUpperCase("pt-BR");
@@ -140,10 +145,11 @@ function CampoSubcategoria({ valor, onChange }) {
     setErro("");
     try {
       const jaTem = subcategorias.find((sub) => sub.nome === limpo);
-      if (!jaTem) await api.subcategorias.criar({ nome: limpo });
+      if (!jaTem) await api.subcategorias.criar({ nome: limpo, descontaSaldo: desconta });
       onChange(limpo);
       setCriando(false);
       setNome("");
+      setDesconta(false);
     } catch (err) {
       setErro(err.message);
     } finally {
@@ -176,31 +182,40 @@ function CampoSubcategoria({ valor, onChange }) {
             <X size={16} />
           </button>
         </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={desconta} onChange={(event) => setDesconta(event.target.checked)} />
+          Desconta do saldo
+        </label>
         {erro && <p className="text-xs text-danger">{erro}</p>}
       </div>
     );
   }
 
   return (
-    <select
-      className="field"
-      value={valor}
-      onChange={(event) => {
-        if (event.target.value === NOVA) {
-          setCriando(true);
-          return;
-        }
-        onChange(event.target.value);
-      }}
-    >
-      <option value="">Subcategoria (opcional)</option>
-      {!existe && <option value={valor}>{valor}</option>}
-      {subcategorias.map((sub) => (
-        <option key={sub.id} value={sub.nome}>
-          {sub.nome}
-        </option>
-      ))}
-      <option value={NOVA}>+ Incluir nova subcategoria</option>
-    </select>
+    <div className="space-y-1">
+      <select
+        className="field"
+        value={valor}
+        onChange={(event) => {
+          if (event.target.value === NOVA) {
+            setCriando(true);
+            return;
+          }
+          onChange(event.target.value);
+        }}
+      >
+        <option value="">Subcategoria (opcional)</option>
+        {!existe && <option value={valor}>{valor}</option>}
+        {subcategorias.map((sub) => (
+          <option key={sub.id} value={sub.nome}>
+            {sub.nome}
+          </option>
+        ))}
+        <option value={NOVA}>+ Incluir nova subcategoria</option>
+      </select>
+      {despesa && (escolhida || (!valor && foraDoSaldo)) && (
+        <p className={`text-xs ${descontaDoSaldo ? "text-muted" : "text-warn"}`}>{descontaDoSaldo ? "Desconta do saldo do mês." : "Não desconta do saldo do mês."}</p>
+      )}
+    </div>
   );
 }

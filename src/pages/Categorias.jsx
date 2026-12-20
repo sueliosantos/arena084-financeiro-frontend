@@ -104,6 +104,8 @@ export default function Categorias() {
 export function Subcategorias() {
   const [items, setItems] = useState([]);
   const [nome, setNome] = useState("");
+  const [descontaSaldo, setDescontaSaldo] = useState(false);
+  const [alterando, setAlterando] = useState(null);
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -116,6 +118,7 @@ export function Subcategorias() {
 
   const limpar = () => {
     setNome("");
+    setDescontaSaldo(false);
     setEditing(null);
   };
 
@@ -125,16 +128,33 @@ export function Subcategorias() {
     setSuccess("");
     try {
       if (editing) {
-        await api.subcategorias.atualizar(editing, { nome });
+        await api.subcategorias.atualizar(editing, { nome, descontaSaldo });
         setSuccess("Subcategoria atualizada.");
       } else {
-        await api.subcategorias.criar({ nome });
+        await api.subcategorias.criar({ nome, descontaSaldo });
         setSuccess("Subcategoria criada.");
       }
       limpar();
       await carregar();
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  // Liga/desliga direto na lista.
+  const alternarSaldo = async (item) => {
+    setError("");
+    setSuccess("");
+    setAlterando(item.id);
+    try {
+      await api.subcategorias.atualizar(item.id, { descontaSaldo: !item.descontaSaldo });
+      await carregar();
+      if (editing === item.id) setDescontaSaldo(!item.descontaSaldo);
+      setSuccess(`${item.nome}: ${item.descontaSaldo ? "não desconta" : "desconta"} do saldo.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAlterando(null);
     }
   };
 
@@ -155,12 +175,20 @@ export function Subcategorias() {
   return (
     <section>
       <PageTitle title="Subcategorias" />
-      <p className="-mt-2 text-xs text-muted">Opcionais no lançamento e livres: valem para qualquer categoria. Também dá para criar digitando um nome novo no lançamento.</p>
+      <p className="-mt-2 text-xs text-muted">Opcionais no lançamento e livres: valem para qualquer categoria. Também dá para criar na hora do lançamento.</p>
+      <p className="mt-1 text-xs text-muted">
+        <strong className="text-ink">Desconta do saldo:</strong> marcada, a despesa sai do saldo do mês. Desmarcada, ela só aparece nos gastos (ex.: compra no cartão, que sai do saldo
+        quando você paga a fatura). Despesa sem subcategoria desconta.
+      </p>
       <Notice error={error} success={success} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[360px_1fr]">
         <form className="panel space-y-3 self-start" onSubmit={submit}>
           <input className="field" placeholder="Nome da subcategoria" value={nome} onChange={(event) => setNome(event.target.value)} />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={descontaSaldo} onChange={(event) => setDescontaSaldo(event.target.checked)} />
+            Desconta do saldo
+          </label>
           <div className="flex gap-2">
             <button className="btn flex-1" type="submit">
               {editing ? <Save size={16} /> : <Plus size={16} />}
@@ -174,12 +202,13 @@ export function Subcategorias() {
           </div>
         </form>
 
-        <div className="panel overflow-x-auto p-0">
-          <table className="w-full min-w-[420px] border-collapse">
+        <div className="panel overflow-x-auto !p-0">
+          <table className="tabela-celular w-full border-collapse">
             <thead className="bg-black/20">
               <tr>
                 <th className="table-cell">Nome</th>
-                <th className="table-cell w-32 text-right">Lançamentos</th>
+                <th className="table-cell !text-center">Desconta do saldo</th>
+                <th className="table-cell w-32 !text-right max-md:hidden">Lançamentos</th>
                 <th className="table-cell w-28"></th>
               </tr>
             </thead>
@@ -187,22 +216,33 @@ export function Subcategorias() {
               {items.map((item) => (
                 <tr key={item.id}>
                   <td className="table-cell">{item.nome}</td>
-                  <td className="table-cell text-right text-muted">{item.lancamentos}</td>
+                  <td className="table-cell !text-center">
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 cursor-pointer align-middle"
+                      checked={item.descontaSaldo === true}
+                      disabled={alterando === item.id}
+                      onChange={() => alternarSaldo(item)}
+                      aria-label={`${item.nome}: desconta do saldo`}
+                    />
+                  </td>
+                  <td className="table-cell !text-right text-muted max-md:hidden">{item.lancamentos}</td>
                   <td className="table-cell">
                     <div className="flex justify-end gap-2">
                       <button
-                        className="btn-secondary h-8 w-8 p-0"
+                        className="btn-secondary !h-8 !w-8 !p-0"
                         type="button"
                         onClick={() => {
                           setEditing(item.id);
                           setNome(item.nome);
+                          setDescontaSaldo(item.descontaSaldo === true);
                         }}
                         title="Editar"
                         aria-label="Editar subcategoria"
                       >
                         <Pencil size={14} />
                       </button>
-                      <button className="btn-danger h-8 w-8 p-0" type="button" onClick={() => remover(item)} title="Remover" aria-label="Remover subcategoria">
+                      <button className="btn-danger !h-8 !w-8 !p-0" type="button" onClick={() => remover(item)} title="Remover" aria-label="Remover subcategoria">
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -211,7 +251,7 @@ export function Subcategorias() {
               ))}
               {!items.length && (
                 <tr>
-                  <td className="table-cell text-muted" colSpan={3}>
+                  <td className="table-cell text-muted" colSpan={4}>
                     Nenhuma subcategoria ainda.
                   </td>
                 </tr>

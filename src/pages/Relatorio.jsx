@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, dateBR, lerValor, money } from "../api.js";
 import EditarLancamentoModal from "../components/EditarLancamentoModal.jsx";
 import Notice from "../components/Notice.jsx";
+import { ThOrdenar, useCelular, useOrdenacao, valorCurto } from "../components/Tabela.jsx";
 
 const monthNames = [
   "Janeiro",
@@ -20,6 +21,17 @@ const monthNames = [
 ];
 
 const SUPERMERCADO_CATEGORIA_ID = 3;
+
+const COLUNAS = {
+  data: (item) => new Date(item.data).getTime(),
+  descricao: (item) => item.descricao,
+  categoria: (item) => item.categoria?.nome,
+  subcategoria: (item) => item.subcategoria?.nome,
+  status: (item) => item.status,
+  observacao: (item) => item.observacao,
+  saldo: (item) => (item.contabiliza !== false ? 0 : 1),
+  valor: (item) => Number(item.valor),
+};
 
 const normalizar = (texto) =>
   String(texto ?? "")
@@ -174,7 +186,7 @@ function abrirImpressao({ titulo, periodo, filtros, corpo, receitas, despesas, t
     <tr class="tot"><td>Total</td><td class="num">${money(total)}</td></tr>
     <tr class="real"><td>Total real</td><td class="num">${money(totalReal)}</td></tr>
   </tbody></table>
-  <p class="nota">Total: só lançamentos pagos e contabilizados (em cinza: não contabiliza). Total real: todos os pagos, inclusive os que não contabilizam.</p>
+  <p class="nota">Total: só lançamentos pagos que entram no saldo (em cinza: não desconta do saldo). Total real: todos os pagos, inclusive os que não descontam.</p>
   <script>window.onload=function(){window.print()}</script>
   </body></html>`;
 
@@ -185,6 +197,9 @@ function abrirImpressao({ titulo, periodo, filtros, corpo, receitas, despesas, t
   janela.document.close();
   return true;
 }
+
+// Celular: 05/12; com o ano (05/12/26) so no "Desde o inicio", que junta varios anos.
+const dataCurta = (data, comAno) => dateBR(data).replace(/\/\d{2}(\d{2})$/, comAno ? "/$1" : "");
 
 function dentroDoIntervalo(item, mesInicio, mesFim, ano) {
   const date = new Date(item.data);
@@ -369,7 +384,7 @@ export default function Relatorio() {
       .filter((item) => item.tipo === "DESPESA")
       .reduce((sum, item) => sum + Number(item.valor), 0);
 
-    // Total real: todos os pagos, inclusive os marcados como nao contabiliza.
+    // Total real: todos os pagos, inclusive os que nao descontam do saldo.
     const totalReal = lista
       .filter((item) => item.status !== "PENDENTE")
       .reduce((sum, item) => sum + (item.tipo === "RECEITA" ? 1 : -1) * Number(item.valor), 0);
@@ -382,6 +397,11 @@ export default function Relatorio() {
     };
     };
   }, [categoriaIds]);
+
+  // So a tela muda de ordem; o PDF continua por data.
+  const celular = useCelular();
+  const { ordenados, ordem, alternar } = useOrdenacao(filtered, COLUNAS);
+  const colunasAntesDoValor = celular ? 2 : 7;
 
   const { receitas, despesas, total, totalReal } = useMemo(() => somar(filtered), [filtered, somar]);
 
@@ -618,7 +638,7 @@ export default function Relatorio() {
 
       <div className='mt-4 flex flex-col gap-2 sm:flex-row sm:items-center'>
         <input
-          className='field w-full flex-1'
+          className='field w-full sm:flex-1'
           type='search'
           placeholder='Buscar por descrição'
           value={busca}
@@ -663,51 +683,59 @@ export default function Relatorio() {
         </div>
       </div>
 
-      <div className='panel mt-4 overflow-x-auto p-0'>
-        <table className='w-full min-w-[920px] border-collapse'>
+      <div className='panel mt-4 overflow-x-auto !p-0'>
+        <table className='tabela-celular w-full border-collapse md:min-w-[960px]'>
           <thead className='bg-black/20'>
             <tr>
-              <th className='table-cell'>Data</th>
-              <th className='table-cell'>Descrição</th>
-              <th className='table-cell'>Categoria</th>
-              <th className='table-cell'>Subcategoria</th>
-              <th className='table-cell'>Status</th>
-              <th className='table-cell'>Obs</th>
-              <th className='table-cell w-20 text-center'>CONT.</th>
-              <th className='table-cell text-right'>Valor</th>
-              <th className='table-cell w-24' aria-label='Ações' />
+              <ThOrdenar coluna='data' ordem={ordem} onOrdenar={alternar}>Data</ThOrdenar>
+              <ThOrdenar coluna='descricao' ordem={ordem} onOrdenar={alternar}>{celular ? "Nome" : "Descrição"}</ThOrdenar>
+              {!celular && (
+                <>
+                  <ThOrdenar coluna='categoria' ordem={ordem} onOrdenar={alternar}>Categoria</ThOrdenar>
+                  <ThOrdenar coluna='subcategoria' ordem={ordem} onOrdenar={alternar}>Subcategoria</ThOrdenar>
+                  <ThOrdenar coluna='status' ordem={ordem} onOrdenar={alternar}>Status</ThOrdenar>
+                  <ThOrdenar coluna='observacao' ordem={ordem} onOrdenar={alternar}>Obs</ThOrdenar>
+                  <ThOrdenar coluna='saldo' ordem={ordem} onOrdenar={alternar} className='w-24 !text-center'>No saldo</ThOrdenar>
+                </>
+              )}
+              <ThOrdenar coluna='valor' ordem={ordem} onOrdenar={alternar} className='!text-right'>Valor</ThOrdenar>
+              <th className='table-cell md:w-24' aria-label='Ações' />
             </tr>
           </thead>
 
           <tbody>
-            {filtered.map((item) => (
+            {ordenados.map((item) => (
               <tr key={item.id}>
-                <td className='table-cell'>{dateBR(item.data)}</td>
-                <td className='table-cell'>{item.descricao}</td>
-                <td className='table-cell'>{item.categoria?.nome}</td>
-                <td className='table-cell text-muted'>{item.subcategoria?.nome || "-"}</td>
-                <td className='table-cell'>{item.status}</td>
-                <td className='table-cell text-muted'>
-                  {item.observacao || "-"}
-                </td>
-                <td className='table-cell text-center'>
-                  {item.contabiliza !== false ? (
-                    <Check className='mx-auto text-green-400' size={18} aria-label='Contabiliza' />
-                  ) : (
-                    <X className='mx-auto text-red-500' size={18} aria-label='Não contabiliza' />
-                  )}
-                </td>
+                <td className='table-cell whitespace-nowrap'>{celular ? dataCurta(item.data, Number(mesInicio) === 0) : dateBR(item.data)}</td>
+                <td className='table-cell [overflow-wrap:anywhere]'>{item.descricao}</td>
+                {!celular && (
+                  <>
+                    <td className='table-cell'>{item.categoria?.nome}</td>
+                    <td className='table-cell text-muted'>{item.subcategoria?.nome || "-"}</td>
+                    <td className='table-cell'>{item.status}</td>
+                    <td className='table-cell text-muted'>
+                      {item.observacao || "-"}
+                    </td>
+                    <td className='table-cell !text-center'>
+                      {item.contabiliza !== false ? (
+                        <Check className='mx-auto text-green-400' size={18} aria-label='Entra no saldo' />
+                      ) : (
+                        <X className='mx-auto text-red-500' size={18} aria-label='Não desconta do saldo' />
+                      )}
+                    </td>
+                  </>
+                )}
                 <td
-                  className={`table-cell text-right font-semibold ${
+                  className={`table-cell whitespace-nowrap !text-right font-semibold ${
                     item.tipo === "RECEITA" ? "text-ok" : "text-danger"
                   }`}
                 >
-                  {money(item.valor)}
+                  {celular ? valorCurto(item.valor) : money(item.valor)}
                 </td>
                 <td className='table-cell text-right'>
                   <div className='flex justify-end gap-1'>
                     <button
-                      className='btn-secondary h-8 w-8 p-0'
+                      className='btn-secondary !h-8 !w-8 shrink-0 !p-0'
                       type='button'
                       onClick={() => setEditando(item)}
                       title='Editar lançamento'
@@ -716,7 +744,7 @@ export default function Relatorio() {
                       <Pencil size={14} />
                     </button>
                     <button
-                      className='btn-danger h-8 w-8 p-0 disabled:cursor-not-allowed disabled:opacity-40'
+                      className='btn-danger !h-8 !w-8 shrink-0 !p-0 disabled:cursor-not-allowed disabled:opacity-40'
                       type='button'
                       disabled={item.simulado}
                       onClick={() => remover(item)}
@@ -731,31 +759,31 @@ export default function Relatorio() {
             ))}
 
             <tr className='bg-black/20'>
-              <td className='table-cell font-semibold' colSpan={7}>
+              <td className='table-cell font-semibold' colSpan={colunasAntesDoValor}>
                 Receitas
               </td>
-              <td className='table-cell text-right font-semibold text-ok'>
+              <td className='table-cell whitespace-nowrap !text-right font-semibold text-ok'>
                 {money(receitas)}
               </td>
               <td className='table-cell' />
             </tr>
 
             <tr className='bg-black/20'>
-              <td className='table-cell font-semibold' colSpan={7}>
+              <td className='table-cell font-semibold' colSpan={colunasAntesDoValor}>
                 Despesas
               </td>
-              <td className='table-cell text-right font-semibold text-danger'>
+              <td className='table-cell whitespace-nowrap !text-right font-semibold text-danger'>
                 {money(despesas)}
               </td>
               <td className='table-cell' />
             </tr>
 
             <tr className='bg-black/30'>
-              <td className='table-cell font-semibold' colSpan={7}>
+              <td className='table-cell font-semibold' colSpan={colunasAntesDoValor}>
                 Total
               </td>
               <td
-                className={`table-cell text-right font-bold ${
+                className={`table-cell whitespace-nowrap !text-right font-bold ${
                   total >= 0 ? "text-ok" : "text-danger"
                 }`}
               >
@@ -765,13 +793,13 @@ export default function Relatorio() {
             </tr>
 
             <tr className='bg-blue-500/10'>
-              <td className='table-cell font-semibold text-blue-400' colSpan={7}>
+              <td className='table-cell font-semibold text-blue-400' colSpan={colunasAntesDoValor}>
                 Total real
                 <span className='ml-2 text-xs font-normal normal-case text-muted'>
-                  (inclui os que não contabilizam)
+                  (inclui o que não desconta do saldo)
                 </span>
               </td>
-              <td className='table-cell text-right font-bold text-blue-400'>{money(totalReal)}</td>
+              <td className='table-cell whitespace-nowrap !text-right font-bold text-blue-400'>{money(totalReal)}</td>
               <td className='table-cell' />
             </tr>
           </tbody>

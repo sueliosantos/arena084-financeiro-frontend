@@ -1,12 +1,28 @@
+import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, Clock3, Pencil } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock3, Pencil, Save, X } from "lucide-react";
-import { api, dateInput, lerValor, money, valorDigitado } from "../api.js";
+import { api, dateInput, lerValor, money } from "../api.js";
+import EditarLancamentoModal from "../components/EditarLancamentoModal.jsx";
 import Notice from "../components/Notice.jsx";
 import PageTitle from "../components/PageTitle.jsx";
+import { ThOrdenar, useCelular, useOrdenacao, valorCurto } from "../components/Tabela.jsx";
 
 const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
-const emptyEditForm = { valor: "", data: "", status: "PENDENTE", categoriaId: "", observacao: "", contabiliza: true };
+const COLUNAS = {
+  data: (item) => new Date(item.data).getTime(),
+  descricao: (item) => item.descricao,
+  categoria: (item) => item.categoria?.nome,
+  origem: (item) => item.origem,
+  status: (item) => item.status,
+  saldo: (item) => (item.contabiliza !== false ? 0 : 1),
+  observacao: (item) => item.observacao,
+  valor: (item) => Number(item.valor)
+};
+
+const GRUPOS = [
+  { tipo: "RECEITA", titulo: "Entradas", icone: ArrowUpCircle, cor: "text-ok", fundo: "bg-emerald-500/10", pago: "Recebido", pendente: "A receber" },
+  { tipo: "DESPESA", titulo: "Saídas", icone: ArrowDownCircle, cor: "text-danger", fundo: "bg-red-500/10", pago: "Pago", pendente: "A pagar" }
+];
 
 export default function MovimentacaoMes({ ano }) {
   const [mes, setMes] = useState(new Date().getMonth() + 1);
@@ -16,8 +32,8 @@ export default function MovimentacaoMes({ ano }) {
   const [success, setSuccess] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
-  const [editForm, setEditForm] = useState(emptyEditForm);
   const [statusFiltro, setStatusFiltro] = useState("");
+  const celular = useCelular();
 
   const carregar = async () => {
     setError("");
@@ -57,67 +73,33 @@ export default function MovimentacaoMes({ ano }) {
     setError("");
     setSuccess("");
     setEditingItem(item);
-    setEditForm({
-      valor: String(item.valor ?? ""),
-      data: dateInput(item.data),
-      status: item.status,
-      categoriaId: item.categoriaId ? String(item.categoriaId) : "",
-      observacao: item.observacao || "",
-      contabiliza: item.contabiliza !== false
-    });
   };
 
-  const fecharEdicao = () => {
-    setEditingItem(null);
-    setEditForm(emptyEditForm);
-  };
-
-  const salvarEdicao = async (event) => {
-    event.preventDefault();
-    if (!editingItem) return;
-
-    const valor = lerValor(editForm.valor);
-    if (!editForm.categoriaId) {
-      setError("Escolha uma categoria para o lancamento.");
-      return;
-    }
-    if (!Number.isFinite(valor) || valor < 0) {
-      setError("Informe um valor válido.");
-      return;
-    }
-
+  const salvarEdicao = async (dados) => {
     setError("");
     setSuccess("");
-    setUpdatingId(editingItem.id);
-
+    if (!dados.categoriaId) {
+      setError("Escolha uma categoria antes de salvar o lançamento.");
+      return false;
+    }
+    const valor = lerValor(dados.valor);
+    if (!dados.valor || !Number.isFinite(valor) || valor < 0) {
+      setError("Informe um valor válido.");
+      return false;
+    }
     try {
-      const payload = {
-        valor,
-        data: editForm.data,
-        status: editForm.status,
-        categoriaId: Number(editForm.categoriaId),
-        observacao: editForm.observacao,
-        contabiliza: editForm.contabiliza
-      };
-
+      const payload = { ...dados, categoriaId: Number(dados.categoriaId), valor };
       if (editingItem.simulado) {
-        await api.lancamentos.materializarRecorrente({
-          recorrenteId: editingItem.recorrenteId,
-          mes,
-          ano,
-          ...payload
-        });
+        await api.lancamentos.materializarRecorrente({ recorrenteId: editingItem.recorrenteId, mes, ano, ...payload });
       } else {
         await api.lancamentos.atualizar(editingItem.id, payload);
       }
-
       await carregar();
-      fecharEdicao();
       setSuccess("Lançamento atualizado.");
+      return true;
     } catch (err) {
       setError(err.message);
-    } finally {
-      setUpdatingId(null);
+      return false;
     }
   };
 
@@ -145,10 +127,8 @@ export default function MovimentacaoMes({ ano }) {
     [items, statusFiltro]
   );
 
-  const editCategorias = useMemo(
-    () => categorias.filter((cat) => !editingItem || cat.tipo === editingItem.tipo),
-    [categorias, editingItem]
-  );
+  const { ordenados, ordem, alternar } = useOrdenacao(sortedItems, COLUNAS);
+  const totalColunas = celular ? 4 : 9;
 
   return (
     <section>
@@ -180,140 +160,134 @@ export default function MovimentacaoMes({ ano }) {
         <Metric label="Saldo confirmado" value={totals.saldo} tone={totals.saldo >= 0 ? "text-ok" : "text-danger"} />
       </div>
 
-      <div className="panel mt-4 overflow-x-auto p-0">
-        <table className="w-full min-w-[960px] border-collapse">
+      <div className="panel mt-4 overflow-x-auto !p-0">
+        <table className="tabela-celular w-full border-collapse md:min-w-[960px]">
           <thead className="bg-black/20">
             <tr>
-              <th className="table-cell">Data</th>
-              <th className="table-cell">Descrição</th>
-              <th className="table-cell">Categoria</th>
-              <th className="table-cell">Origem</th>
-              <th className="table-cell">Status</th>
-              <th className="table-cell">Conta</th>
-              <th className="table-cell">Obs</th>
-              <th className="table-cell text-right">Valor</th>
-              <th className="table-cell text-right">Ação</th>
+              <ThOrdenar coluna="data" ordem={ordem} onOrdenar={alternar}>Data</ThOrdenar>
+              <ThOrdenar coluna="descricao" ordem={ordem} onOrdenar={alternar}>{celular ? "Nome" : "Descrição"}</ThOrdenar>
+              {!celular && (
+                <>
+                  <ThOrdenar coluna="categoria" ordem={ordem} onOrdenar={alternar}>Categoria</ThOrdenar>
+                  <ThOrdenar coluna="origem" ordem={ordem} onOrdenar={alternar}>Origem</ThOrdenar>
+                  <ThOrdenar coluna="status" ordem={ordem} onOrdenar={alternar}>Status</ThOrdenar>
+                  <ThOrdenar coluna="saldo" ordem={ordem} onOrdenar={alternar}>No saldo</ThOrdenar>
+                  <ThOrdenar coluna="observacao" ordem={ordem} onOrdenar={alternar}>Obs</ThOrdenar>
+                </>
+              )}
+              <ThOrdenar coluna="valor" ordem={ordem} onOrdenar={alternar} className="!text-right">Valor</ThOrdenar>
+              <th className="table-cell !text-right">Ação</th>
             </tr>
           </thead>
-          <tbody>
-            {sortedItems.map((item) => (
-              <tr key={item.id}>
-                <td className="table-cell">{formatarData(item.data)}</td>
-                <td className="table-cell">{item.descricao}</td>
-                <td className="table-cell">{item.categoria?.nome}</td>
-                <td className="table-cell">{item.origem}</td>
-                <td className="table-cell text-center">
-                  <span title={item.status === "PAGO" ? "Pago" : "Pendente"} aria-label={item.status === "PAGO" ? "Pago" : "Pendente"}>
-                    {item.status === "PAGO" ? "✅" : "⚠️"}
-                  </span>
-                </td>
-                <td className="table-cell">{item.contabiliza === false ? "Não" : "Sim"}</td>
-                <td className="table-cell text-muted">{item.observacao || "-"}</td>
-                <td className={`table-cell text-right font-semibold ${item.tipo === "RECEITA" ? "text-ok" : "text-danger"}`}>{money(item.valor)}</td>
-                <td className="table-cell text-right">
-                  <div className="flex justify-end gap-2">
-                    <button
-                      className="btn-secondary h-8 w-8 p-0"
-                      type="button"
-                      onClick={() => abrirEdicao(item)}
-                      disabled={updatingId === item.id}
-                      title="Editar lançamento"
-                    >
-                      <Pencil size={14} />
-                    </button>
-                    <button
-                      className={item.status === "PAGO" ? "btn-secondary h-8 px-2" : "btn h-8 px-2"}
-                      type="button"
-                      onClick={() => toggleStatus(item)}
-                      disabled={updatingId === item.id}
-                      title={item.status === "PAGO" ? "Marcar como pendente" : "Marcar como pago"}
-                    >
-                      {item.status === "PAGO" ? <Clock3 size={14} /> : <CheckCircle2 size={14} />}
-                      {item.status === "PAGO" ? "Pendente" : "Pagar"}
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
+          {GRUPOS.map((grupo) => {
+            const itens = ordenados.filter((item) => item.tipo === grupo.tipo);
+            return (
+              <tbody key={grupo.tipo}>
+                <CabecalhoGrupo grupo={grupo} itens={itens} colunas={totalColunas} />
+                {itens.map((item) => (
+                  <Linha key={item.id} item={item} celular={celular} ocupado={updatingId === item.id} onEditar={abrirEdicao} onStatus={toggleStatus} />
+                ))}
+                {!itens.length && (
+                  <tr>
+                    <td className="table-cell text-muted" colSpan={totalColunas}>
+                      Nenhum lançamento.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            );
+          })}
         </table>
       </div>
 
       {editingItem && (
-        <div className="overlay">
-          <form className="panel w-full max-w-lg space-y-4" onSubmit={salvarEdicao}>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-semibold">Editar lançamento</h2>
-                <p className="text-sm text-muted">{editingItem.descricao}</p>
-              </div>
-              <button className="btn-secondary h-8 w-8 p-0" type="button" onClick={fecharEdicao} title="Fechar">
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-xs text-muted">
-                Valor
-                <input className="field" type="text" inputMode="decimal" value={editForm.valor} onChange={(event) => setEditForm({ ...editForm, valor: valorDigitado(event.target.value) })} />
-              </label>
-              <label className="space-y-1 text-xs text-muted">
-                Data de pagamento
-                <input className="field" type="date" value={editForm.data} onChange={(event) => setEditForm({ ...editForm, data: event.target.value })} />
-              </label>
-            </div>
-
-            <label className="space-y-1 text-xs text-muted">
-              Status
-              <select className="field" value={editForm.status} onChange={(event) => setEditForm({ ...editForm, status: event.target.value })}>
-                <option value="PENDENTE">Pendente</option>
-                <option value="PAGO">Pago</option>
-              </select>
-            </label>
-
-            <label className="space-y-1 text-xs text-muted">
-              Categoria
-              <select className="field" value={editForm.categoriaId} onChange={(event) => setEditForm({ ...editForm, categoriaId: event.target.value })}>
-                <option value="">Selecione uma categoria</option>
-                {editCategorias.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.nome}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={editForm.contabiliza}
-                onChange={(event) => setEditForm({ ...editForm, contabiliza: event.target.checked })}
-              />
-              Contabiliza nos totais e gráficos
-            </label>
-
-            <label className="space-y-1 text-xs text-muted">
-              Observação
-              <textarea
-                className="field min-h-24 resize-y py-2"
-                value={editForm.observacao}
-                onChange={(event) => setEditForm({ ...editForm, observacao: event.target.value })}
-              />
-            </label>
-
-            <div className="flex justify-end gap-2">
-              <button className="btn-secondary" type="button" onClick={fecharEdicao}>
-                Cancelar
-              </button>
-              <button className="btn" type="submit" disabled={updatingId === editingItem.id}>
-                <Save size={16} />
-                Salvar
-              </button>
-            </div>
-          </form>
-        </div>
+        <EditarLancamentoModal item={editingItem} categorias={categorias} onSalvar={salvarEdicao} onFechar={() => setEditingItem(null)} />
       )}
     </section>
+  );
+}
+
+// Divisoria de Entradas/Saidas: os valores batem com os cards do topo; o que nao desconta aparece a parte.
+function CabecalhoGrupo({ grupo, itens, colunas }) {
+  const Icone = grupo.icone;
+  const somar = (lista) => lista.reduce((total, item) => total + Number(item.valor), 0);
+  const noSaldo = itens.filter((item) => item.contabiliza !== false);
+  const pago = somar(noSaldo.filter((item) => item.status === "PAGO"));
+  const pendente = somar(noSaldo.filter((item) => item.status !== "PAGO"));
+  const fora = somar(itens.filter((item) => item.contabiliza === false));
+
+  return (
+    <tr className={grupo.fundo}>
+      <th className="table-cell" colSpan={colunas} scope="colgroup">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <span className={`flex items-center gap-2 text-sm font-bold tracking-wider ${grupo.cor}`}>
+            <Icone size={16} />
+            {grupo.titulo}
+            <span className="text-xs font-normal text-muted">({itens.length})</span>
+          </span>
+          <span className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-normal text-muted">
+            <span>
+              {grupo.pago} <strong className={grupo.cor}>{money(pago)}</strong>
+            </span>
+            {pendente > 0 && (
+              <span>
+                {grupo.pendente} <strong className="text-warn">{money(pendente)}</strong>
+              </span>
+            )}
+            {fora > 0 && (
+              <span>
+                Não desconta <strong className="text-ink">{money(fora)}</strong>
+              </span>
+            )}
+          </span>
+        </div>
+      </th>
+    </tr>
+  );
+}
+
+function Linha({ item, celular, ocupado, onEditar, onStatus }) {
+  const pago = item.status === "PAGO";
+  return (
+    <tr>
+      <td className="table-cell whitespace-nowrap">{celular ? formatarData(item.data).slice(0, 5) : formatarData(item.data)}</td>
+      <td className="table-cell [overflow-wrap:anywhere]">{item.descricao}</td>
+      {!celular && (
+        <>
+          <td className="table-cell">
+            {item.categoria?.nome}
+            {item.subcategoria && <span className="block text-xs text-muted">{item.subcategoria.nome}</span>}
+          </td>
+          <td className="table-cell">{item.origem}</td>
+          <td className="table-cell !text-center">
+            <span title={pago ? "Pago" : "Pendente"} aria-label={pago ? "Pago" : "Pendente"}>
+              {pago ? "✅" : "⚠️"}
+            </span>
+          </td>
+          <td className="table-cell">{item.contabiliza === false ? "Não" : "Sim"}</td>
+          <td className="table-cell text-muted">{item.observacao || "-"}</td>
+        </>
+      )}
+      <td className={`table-cell whitespace-nowrap !text-right font-semibold ${item.tipo === "RECEITA" ? "text-ok" : "text-danger"}`}>{celular ? valorCurto(item.valor) : money(item.valor)}</td>
+      <td className="table-cell text-right">
+        <div className="flex justify-end gap-1 md:gap-2">
+          <button className="btn-secondary !h-8 !w-8 shrink-0 !p-0" type="button" onClick={() => onEditar(item)} disabled={ocupado} title="Editar lançamento" aria-label="Editar lançamento">
+            <Pencil size={14} />
+          </button>
+          <button
+            className={`${pago ? "btn-secondary" : "btn"} !h-8 shrink-0 ${celular ? "!w-8 !p-0" : "!px-2"}`}
+            type="button"
+            onClick={() => onStatus(item)}
+            disabled={ocupado}
+            title={pago ? "Marcar como pendente" : "Marcar como pago"}
+            aria-label={pago ? "Marcar como pendente" : "Marcar como pago"}
+          >
+            {pago ? <Clock3 size={14} /> : <CheckCircle2 size={14} />}
+            {!celular && (pago ? "Pendente" : "Pagar")}
+          </button>
+        </div>
+      </td>
+    </tr>
   );
 }
 

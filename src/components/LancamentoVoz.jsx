@@ -95,8 +95,7 @@ export default function LancamentoVoz({ categorias, onSalvo }) {
         ...form,
         valor: Number(form.valor),
         categoriaId: Number(form.categoriaId),
-        observacao: "",
-        contabiliza: true
+        observacao: ""
       });
       fechar();
       onSalvo?.();

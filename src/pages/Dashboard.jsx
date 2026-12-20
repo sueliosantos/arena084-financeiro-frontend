@@ -23,7 +23,7 @@ const moneyCurto = (valor) => {
 
 const pct = (v) => `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
-// Receitas/despesas so pagas; pendente = despesas nao pagas. "So contabiliza" tira os marcados para nao entrar nos totais.
+// Receitas/despesas so pagas; pendente = despesas nao pagas. "So contabiliza" tira as despesas que nao descontam do saldo (ver subcategoria).
 function totaisDosItens(itens, soContabiliza) {
   const validos = soContabiliza ? itens.filter((item) => item.contabiliza !== false) : itens;
   const soma = (lista) => lista.reduce((total, item) => total + Number(item.valor), 0);
@@ -38,7 +38,7 @@ export default function Dashboard({ ano, setAno }) {
   const [mesInicio, setMesInicio] = useState(mesAtual);
   const [mesFim, setMesFim] = useState(mesAtual);
   const [categoriaId, setCategoriaId] = useState("");
-  // Padrao: mostra tudo (inclusive os marcados "nao contabiliza", ex.: supermercado).
+  // Padrao: mostra tudo (inclusive o que nao desconta do saldo, ex.: compra no cartao).
   const [soContabiliza, setSoContabiliza] = useState(false);
   // "" = receitas e despesas; RECEITA ou DESPESA filtra graficos, pizza, categorias e listagem.
   const [tipo, setTipo] = useState("");
@@ -194,7 +194,7 @@ export default function Dashboard({ ano, setAno }) {
             </select>
             <select className="field w-full sm:w-52" value={soContabiliza ? "1" : ""} onChange={(event) => setSoContabiliza(event.target.value === "1")} title="Quais lançamentos entram nos gráficos">
               <option value="">Todos os lançamentos</option>
-              <option value="1">Só os que contabilizam</option>
+              <option value="1">Só o que entra no saldo</option>
             </select>
           </div>
         }
@@ -357,7 +357,7 @@ export default function Dashboard({ ano, setAno }) {
               <th className="table-cell">Categoria</th>
               <th className="table-cell">Tipo</th>
               <th className="table-cell">Status</th>
-              <th className="table-cell text-center">Cont.</th>
+              <th className="table-cell text-center">No saldo</th>
               <th className="table-cell text-right">Valor</th>
             </tr>
           </thead>
