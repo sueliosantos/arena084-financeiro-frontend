@@ -85,14 +85,15 @@ export default function Comparativo({ ano, setAno }) {
         const valores = periodo.map((p) => pago(p, cat.id));
         const atual = valores[ultimo];
         const anterior = pago(antes[2], cat.id);
-        const media = antes.reduce((s, p) => s + pago(p, cat.id), 0) / 3;
+        // Media so dos meses com valor informado e pago (mes sem gasto ou zerado nao puxa a media para baixo).
+        const comValor = antes.map((p) => pago(p, cat.id)).filter((v) => v > 0);
+        const media = comValor.length ? comValor.reduce((s, v) => s + v, 0) / comValor.length : 0;
         return {
           id: cat.id,
           nome: cat.nome,
           valores,
           variacao: anterior > 0 ? atual / anterior - 1 : null,
           media,
-          acimaDaMedia: media > 0 && atual > media * 1.2,
           daRenda: totais[ultimo].renda > 0 ? atual / totais[ultimo].renda : null
         };
       })
@@ -158,7 +159,7 @@ function TabelaComparativo({ tabela, periodo }) {
   return (
     <>
       <p className="mt-2 text-xs text-muted">
-        Só o que já foi pago. Nas categorias entra também o que foi comprado no cartão (ex.: mercado no Nubank); a linha Despesas soma só o que saiu do saldo, por isso não bate com a soma das categorias. Guardar dinheiro fica de fora das despesas. Renda sem o "saldo inicial do mês". Vermelho = mais de 20% acima da média dos 3 meses anteriores.
+        Só o que já foi pago. Nas categorias entra também o que foi comprado no cartão (ex.: mercado no Nubank); a linha Despesas soma só o que saiu do saldo, por isso não bate com a soma das categorias. Guardar dinheiro fica de fora das despesas. Renda sem o "saldo inicial do mês". Variação: vermelho = subiu em relação ao mês anterior, verde = caiu. Média 3m só com os meses com valor pago.
       </p>
       <div className="panel mt-4 overflow-x-auto !p-0">
         <table className="w-full border-collapse text-sm">
@@ -171,7 +172,7 @@ function TabelaComparativo({ tabela, periodo }) {
                 </th>
               ))}
               <th className="table-cell !text-right max-md:hidden" title="Último mês contra o anterior">Variação</th>
-              <th className="table-cell !text-right max-md:hidden" title="Média dos 3 meses antes do último">Média 3m</th>
+              <th className="table-cell !text-right max-md:hidden" title="Média dos 3 meses antes do último, só os meses com valor pago">Média 3m</th>
               <th className="table-cell !text-right max-md:hidden" title="Quanto da renda do último mês">% renda</th>
             </tr>
           </thead>
@@ -182,7 +183,7 @@ function TabelaComparativo({ tabela, periodo }) {
                 {l.valores.map((v, k) => (
                   <td
                     key={k}
-                    className={`table-cell !text-right ${k < ultimo - 2 ? "max-lg:hidden" : ""} ${k === ultimo ? (l.acimaDaMedia ? "font-semibold text-danger" : "font-semibold") : "text-muted"}`}
+                    className={`table-cell !text-right ${k < ultimo - 2 ? "max-lg:hidden" : ""} ${k === ultimo ? "font-semibold" : "text-muted"}`}
                   >
                     {v > 0 ? money(v) : "-"}
                   </td>
