@@ -138,14 +138,14 @@ export default function ContaRealAtivos({ vendas, tipos, onErro, onLinhas }) {
       </div>
 
       <div className="panel overflow-x-auto p-0">
-        <table className="w-full min-w-[900px] border-collapse">
+        <table className="w-full border-collapse md:min-w-[900px]">
           <thead>
             <tr>
               <th className="table-cell">Ativo</th>
-              <th className="table-cell">Tipo</th>
-              <th className="table-cell text-right">Vendas</th>
-              <th className="table-cell text-right">Total compra</th>
-              <th className="table-cell text-right">Total venda</th>
+              <th className="table-cell max-md:hidden">Tipo</th>
+              <th className="table-cell text-right max-md:hidden">Vendas</th>
+              <th className="table-cell text-right max-md:hidden">Total compra</th>
+              <th className="table-cell text-right max-md:hidden">Total venda</th>
               <th className="table-cell text-right">Perda/Ganho</th>
               <th className="table-cell w-44 text-right">Dividendos recebidos</th>
               <th className="table-cell text-right">Total real</th>
@@ -155,12 +155,12 @@ export default function ContaRealAtivos({ vendas, tipos, onErro, onLinhas }) {
             {linhas.map((l) => (
               <tr key={l.ativo}>
                 <td className="table-cell font-semibold">{l.ativo}</td>
-                <td className="table-cell">
+                <td className="table-cell max-md:hidden">
                   <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] font-semibold">{l.tipo}</span>
                 </td>
-                <td className="table-cell text-right text-muted">{l.vendas}</td>
-                <td className="table-cell text-right text-muted">{money(l.compra)}</td>
-                <td className="table-cell text-right text-muted">{money(l.venda)}</td>
+                <td className="table-cell text-right text-muted max-md:hidden">{l.vendas}</td>
+                <td className="table-cell text-right text-muted max-md:hidden">{money(l.compra)}</td>
+                <td className="table-cell text-right text-muted max-md:hidden">{money(l.venda)}</td>
                 <td className={`table-cell text-right font-semibold ${tom(l.resultado)}`}>
                   {money(l.resultado)} <span className="ml-1 text-xs font-medium">{percentual(l.resultado, l.compra)}</span>
                 </td>
@@ -183,11 +183,10 @@ export default function ContaRealAtivos({ vendas, tipos, onErro, onLinhas }) {
           {linhas.length > 0 && (
             <tfoot>
               <tr className="font-semibold">
-                <td className="table-cell" colSpan={3}>
-                  Total
-                </td>
-                <td className="table-cell text-right">{money(totais.compra)}</td>
-                <td className="table-cell" />
+                <td className="table-cell">Total</td>
+                <td className="table-cell max-md:hidden" colSpan={2} />
+                <td className="table-cell text-right max-md:hidden">{money(totais.compra)}</td>
+                <td className="table-cell max-md:hidden" />
                 <td className={`table-cell text-right ${tom(totais.resultado)}`}>{money(totais.resultado)}</td>
                 <td className="table-cell text-right text-ok">{money(totais.dividendo)}</td>
                 <td className={`table-cell text-right ${tom(totais.real)}`}>

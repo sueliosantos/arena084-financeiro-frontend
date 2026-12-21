@@ -316,7 +316,7 @@ export default function VendasAtivos({ ano }) {
         <VendasAgrupadas vendas={filtradas} />
       ) : (
       <div className="panel overflow-x-auto p-0">
-        <table className="w-full min-w-[980px] border-collapse">
+        <table className="w-full min-w-[620px] border-collapse md:min-w-[980px]">
           <thead>
             <tr>
               <th className="table-cell">Data</th>
@@ -324,11 +324,11 @@ export default function VendasAtivos({ ano }) {
               <th className="table-cell text-right">Qtd</th>
               <th className="table-cell text-right">Valor compra</th>
               <th className="table-cell text-right">Valor venda</th>
-              <th className="table-cell text-right">Total compra</th>
-              <th className="table-cell text-right">Total venda</th>
-              <th className="table-cell">Tipo</th>
+              <th className="table-cell text-right max-md:hidden">Total compra</th>
+              <th className="table-cell text-right max-md:hidden">Total venda</th>
+              <th className="table-cell max-md:hidden">Tipo</th>
               <th className="table-cell text-right">Lucro/Prejuízo</th>
-              <th className="table-cell">Obs</th>
+              <th className="table-cell max-md:hidden">Obs</th>
               <th className="table-cell w-24" aria-label="Ações" />
             </tr>
           </thead>
@@ -342,15 +342,15 @@ export default function VendasAtivos({ ano }) {
                   <td className="table-cell text-right">{numero(v.quantidade).toLocaleString("pt-BR")}</td>
                   <td className="table-cell text-right">{money(v.valorCompra)}</td>
                   <td className="table-cell text-right">{money(v.valorVenda)}</td>
-                  <td className="table-cell text-right text-muted">{money(totalCompra)}</td>
-                  <td className="table-cell text-right text-muted">{money(totalVenda)}</td>
-                  <td className="table-cell">
+                  <td className="table-cell text-right text-muted max-md:hidden">{money(totalCompra)}</td>
+                  <td className="table-cell text-right text-muted max-md:hidden">{money(totalVenda)}</td>
+                  <td className="table-cell max-md:hidden">
                     <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] font-semibold">{v.tipo}</span>
                   </td>
                   <td className={`table-cell text-right font-semibold ${tonResultado(resultado)}`}>
                     {money(resultado)} <span className="ml-1 text-xs font-medium">{percentual(resultado, totalCompra)}</span>
                   </td>
-                  <td className="table-cell text-muted">{v.observacao || "-"}</td>
+                  <td className="table-cell text-muted max-md:hidden">{v.observacao || "-"}</td>
                   <td className="table-cell">
                     <div className="flex justify-end gap-1">
                       <button className="btn-secondary h-8 w-8 p-0" type="button" onClick={() => setEditando(v)} title="Editar venda" aria-label="Editar venda">
@@ -378,13 +378,14 @@ export default function VendasAtivos({ ano }) {
                 <td className="table-cell" colSpan={5}>
                   Total
                 </td>
-                <td className="table-cell text-right">{money(totais.compra)}</td>
-                <td className="table-cell text-right">{money(totais.venda)}</td>
-                <td className="table-cell" />
+                <td className="table-cell text-right max-md:hidden">{money(totais.compra)}</td>
+                <td className="table-cell text-right max-md:hidden">{money(totais.venda)}</td>
+                <td className="table-cell max-md:hidden" />
                 <td className={`table-cell text-right ${tonResultado(totais.resultado)}`}>
                   {money(totais.resultado)} <span className="ml-1 text-xs font-medium">{percentual(totais.resultado, totais.compra)}</span>
                 </td>
-                <td className="table-cell" colSpan={2} />
+                <td className="table-cell max-md:hidden" />
+                <td className="table-cell" />
               </tr>
             </tfoot>
           )}
@@ -400,6 +401,8 @@ export default function VendasAtivos({ ano }) {
 }
 
 // Nome do grupo por tipo: AÇÃO -> Ações, FII -> FIIs, ETF -> ETFs.
+// Preco medio = total / quantidade (todas as vendas do ativo no filtro).
+const precoMedio = (total, quantidade) => (quantidade ? total / quantidade : 0);
 const ORDEM_TIPOS = ["AÇÃO", "FII", "ETF"];
 const nomeDoTipo = (tipo) => ({ "AÇÃO": "Ações", ACAO: "Ações", FII: "FIIs", ETF: "ETFs" })[tipo] || tipo;
 
@@ -452,39 +455,37 @@ function VendasAgrupadas({ vendas }) {
               {money(g.resultado)} <span className="ml-1 text-sm font-bold">{percentual(g.resultado, g.compra)}</span>
             </strong>
           </div>
-          {/* Celular: um cartao por ativo, sem rolagem lateral. */}
-          <ul className="divide-y divide-white/[0.06] md:hidden">
-            {g.ativos.map((a) => (
-              <li key={a.ativo} className="px-4 py-3">
-                <div className="flex items-baseline justify-between gap-3">
+          {/* Celular enxuto: so ticker, preco medio (compra -> venda) e total lucro/prejuizo. */}
+          <div className="md:hidden">
+            <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 border-b border-white/[0.06] px-4 py-2 text-[10px] font-semibold uppercase tracking-wider text-muted">
+              <span>Ativo</span>
+              <span className="text-right">Preço médio</span>
+              <span className="min-w-[96px] text-right">Lucro/prejuízo</span>
+            </div>
+            <ul className="divide-y divide-white/[0.06]">
+              {g.ativos.map((a) => (
+                <li key={a.ativo} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 px-4 py-2.5 text-sm">
                   <span className="font-semibold">{a.ativo}</span>
-                  <span className={`shrink-0 text-right font-semibold ${tonResultado(a.resultado)}`}>
-                    {money(a.resultado)} <span className="text-xs font-medium">{percentual(a.resultado, a.compra)}</span>
+                  <span className="text-right text-xs text-muted">
+                    {money(precoMedio(a.compra, a.quantidade))}
+                    <br />→ {money(precoMedio(a.venda, a.quantidade))}
                   </span>
-                </div>
-                <div className="mt-1 flex flex-wrap justify-between gap-x-3 text-xs text-muted">
-                  <span>
-                    {a.vendas} venda(s) · {a.quantidade.toLocaleString("pt-BR")} un.
+                  <span className={`min-w-[96px] text-right font-semibold ${tonResultado(a.resultado)}`}>
+                    {money(a.resultado)}
+                    <span className="block text-[11px] font-medium">{percentual(a.resultado, a.compra)}</span>
                   </span>
-                  <span>
-                    {money(a.compra)} → {money(a.venda)}
-                  </span>
-                </div>
-              </li>
-            ))}
-            <li className="flex items-baseline justify-between gap-3 bg-white/[0.03] px-4 py-3 text-sm font-semibold">
-              <span>Total {nomeDoTipo(g.tipo)}</span>
-              <span className="text-right text-xs text-muted">
-                {money(g.compra)} → {money(g.venda)}
-              </span>
-            </li>
-          </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
           <table className="hidden w-full border-collapse md:table">
             <thead>
               <tr>
                 <th className="table-cell">Ativo</th>
                 <th className="table-cell text-right">Vendas</th>
                 <th className="table-cell text-right">Qtd</th>
+                <th className="table-cell text-right" title="Total compra ÷ quantidade">Preço médio compra</th>
+                <th className="table-cell text-right" title="Total venda ÷ quantidade">Preço médio venda</th>
                 <th className="table-cell text-right">Total compra</th>
                 <th className="table-cell text-right">Total venda</th>
                 <th className="table-cell text-right">Total lucro/prejuízo</th>
@@ -496,6 +497,8 @@ function VendasAgrupadas({ vendas }) {
                   <td className="table-cell font-semibold">{a.ativo}</td>
                   <td className="table-cell text-right text-muted">{a.vendas}</td>
                   <td className="table-cell text-right text-muted">{a.quantidade.toLocaleString("pt-BR")}</td>
+                  <td className="table-cell text-right">{money(precoMedio(a.compra, a.quantidade))}</td>
+                  <td className="table-cell text-right">{money(precoMedio(a.venda, a.quantidade))}</td>
                   <td className="table-cell text-right text-muted">{money(a.compra)}</td>
                   <td className="table-cell text-right text-muted">{money(a.venda)}</td>
                   <td className={`table-cell text-right font-semibold ${tonResultado(a.resultado)}`}>
@@ -506,7 +509,7 @@ function VendasAgrupadas({ vendas }) {
             </tbody>
             <tfoot>
               <tr className="font-semibold">
-                <td className="table-cell" colSpan={3}>
+                <td className="table-cell" colSpan={5}>
                   Total {nomeDoTipo(g.tipo)}
                 </td>
                 <td className="table-cell text-right">{money(g.compra)}</td>
