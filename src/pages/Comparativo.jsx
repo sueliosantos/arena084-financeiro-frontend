@@ -6,7 +6,15 @@ import PageTitle from "../components/PageTitle.jsx";
 
 const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const curto = (ano, mes) => `${monthNames[mes - 1].slice(0, 3)}/${String(ano).slice(2)}`;
-const QTD_MESES = 6;
+// Padrao: o mes escolhido + os 3 anteriores; "Ano completo": de janeiro ate o mes escolhido.
+const QTD_MESES = 4;
+const chave = (p) => `${p.ano}-${p.mes}`;
+// n meses que terminam no mes escolhido (mais antigo primeiro).
+const mesesAte = (ano, mes, n) =>
+  Array.from({ length: n }, (_, k) => {
+    const d = new Date(Number(ano), Number(mes) - n + k, 1);
+    return { ano: d.getFullYear(), mes: d.getMonth() + 1 };
+  });
 
 // "Saldo inicial do mes" e sobra do mes anterior, nao renda nova.
 const ehSaldoInicial = (descricao) => /SALDO\s+INICIAL/i.test(descricao || "");
@@ -29,24 +37,19 @@ export default function Comparativo({ ano, setAno }) {
   const [categorias, setCategorias] = useState([]);
   const [previsao, setPrevisao] = useState(null);
   const [comExtras, setComExtras] = useState(false);
+  const [anoCompleto, setAnoCompleto] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
-  // Os 6 meses que terminam no mes escolhido (mais antigo primeiro).
-  const periodo = useMemo(
-    () =>
-      Array.from({ length: QTD_MESES }, (_, k) => {
-        const d = new Date(Number(ano), Number(mes) - QTD_MESES + k, 1);
-        return { ano: d.getFullYear(), mes: d.getMonth() + 1 };
-      }),
-    [ano, mes]
-  );
+  // Colunas mostradas. A media precisa dos 3 meses antes do ultimo: busca sempre ao menos 4.
+  const periodo = useMemo(() => mesesAte(ano, mes, anoCompleto ? Number(mes) : QTD_MESES), [ano, mes, anoCompleto]);
+  const busca = useMemo(() => mesesAte(ano, mes, Math.max(periodo.length, 4)), [ano, mes, periodo]);
 
   useEffect(() => {
     if (modo !== "mes") return;
     setLoading(true);
     setError("");
-    const anos = [...new Set(periodo.map((p) => p.ano))];
+    const anos = [...new Set(busca.map((p) => p.ano))];
     Promise.all([api.categorias.listar(), ...anos.map((a) => api.resumo(a))])
       .then(([cats, ...resumos]) => {
         const mapa = new Map();
@@ -57,7 +60,7 @@ export default function Comparativo({ ano, setAno }) {
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [modo, periodo]);
+  }, [modo, busca]);
 
   useEffect(() => {
     if (modo !== "previsao" || previsao) return;
@@ -71,16 +74,18 @@ export default function Comparativo({ ano, setAno }) {
   }, [modo]);
 
   const tabela = useMemo(() => {
-    const porMes = periodo.map((p) => consumoPorCategoria(itensDoOrcamento(itensPorMes.get(`${p.ano}-${p.mes}`))));
-    const totais = periodo.map((p) => totaisDoMes(itensPorMes.get(`${p.ano}-${p.mes}`)?.itens));
-    const ultimo = QTD_MESES - 1;
+    const consumo = new Map(busca.map((p) => [chave(p), consumoPorCategoria(itensDoOrcamento(itensPorMes.get(chave(p))))]));
+    const pago = (p, catId) => consumo.get(chave(p))?.get(catId)?.pago || 0;
+    const totais = periodo.map((p) => totaisDoMes(itensPorMes.get(chave(p))?.itens));
+    const ultimo = periodo.length - 1;
+    const antes = busca.slice(-4, -1); // os 3 meses antes do ultimo
     const linhas = categorias
       .filter((cat) => cat.tipo === "DESPESA" && !cat.guardaDinheiro)
       .map((cat) => {
-        const valores = porMes.map((m) => m.get(cat.id)?.pago || 0);
+        const valores = periodo.map((p) => pago(p, cat.id));
         const atual = valores[ultimo];
-        const anterior = valores[ultimo - 1];
-        const media = (valores[ultimo - 1] + valores[ultimo - 2] + valores[ultimo - 3]) / 3;
+        const anterior = pago(antes[2], cat.id);
+        const media = antes.reduce((s, p) => s + pago(p, cat.id), 0) / 3;
         return {
           id: cat.id,
           nome: cat.nome,
@@ -91,10 +96,10 @@ export default function Comparativo({ ano, setAno }) {
           daRenda: totais[ultimo].renda > 0 ? atual / totais[ultimo].renda : null
         };
       })
-      .filter((l) => l.valores.some((v) => v > 0))
+      .filter((l) => l.valores.some((v) => v > 0) || l.media > 0)
       .sort((a, b) => b.valores[ultimo] - a.valores[ultimo] || b.media - a.media);
     return { linhas, totais };
-  }, [categorias, itensPorMes, periodo]);
+  }, [categorias, itensPorMes, periodo, busca]);
 
   return (
     <section>
@@ -116,6 +121,12 @@ export default function Comparativo({ ano, setAno }) {
               </select>
             )}
             {modo === "mes" && <input className="field w-full sm:w-28" type="number" value={ano} onChange={(event) => setAno(Number(event.target.value))} />}
+            {modo === "mes" && (
+              <label className="col-span-2 flex items-center gap-2 whitespace-nowrap text-sm sm:col-span-1">
+                <input type="checkbox" checked={anoCompleto} onChange={(event) => setAnoCompleto(event.target.checked)} />
+                Ano completo
+              </label>
+            )}
           </div>
         }
       />
@@ -130,7 +141,7 @@ export default function Comparativo({ ano, setAno }) {
 }
 
 function TabelaComparativo({ tabela, periodo }) {
-  const ultimo = QTD_MESES - 1;
+  const ultimo = periodo.length - 1;
   const { linhas, totais } = tabela;
   const linhaTotal = (rotulo, campo, cor) => (
     <tr className="bg-black/20 font-semibold">

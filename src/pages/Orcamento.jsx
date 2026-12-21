@@ -56,9 +56,9 @@ export default function Orcamento({ ano, setAno }) {
 
   const comTeto = linhas.filter((l) => l.tetoMensal).sort((a, b) => b.pago / b.tetoMensal - a.pago / a.tetoMensal);
   const semTetoTodas = linhas.filter((l) => !l.tetoMensal && (l.pago > 0 || l.pendente > 0 || l.media > 0)).sort((a, b) => b.media - a.media || b.pago - a.pago);
-  // Zerada no mes (sem gasto nem pendente) so aparece se pedir.
-  const semTeto = mostrarZeradas ? semTetoTodas : semTetoTodas.filter((l) => l.pago > 0 || l.pendente > 0);
-  const zeradas = semTetoTodas.length - semTetoTodas.filter((l) => l.pago > 0 || l.pendente > 0).length;
+  // So o confirmado (pago): pendente nao conta aqui. Zerada no mes (nada pago) so aparece se pedir.
+  const semTeto = mostrarZeradas ? semTetoTodas : semTetoTodas.filter((l) => l.pago > 0);
+  const zeradas = semTetoTodas.length - semTetoTodas.filter((l) => l.pago > 0).length;
   const total = comTeto.reduce(
     (acc, l) => ({ teto: acc.teto + l.tetoMensal, pago: acc.pago + l.pago, previsto: acc.previsto + l.pago + l.pendente }),
     { teto: 0, pago: 0, previsto: 0 }
@@ -214,9 +214,9 @@ export default function Orcamento({ ano, setAno }) {
                     <tr key={l.id}>
                       <td className="table-cell">{l.nome}</td>
                       <td className="table-cell !text-right">
-                        {money(l.pago + l.pendente)}
-                        {textoPartes(l.partes, l.nome, l.pendente) && (
-                          <p className="text-[11px] font-normal text-muted">{textoPartes(l.partes, l.nome, l.pendente)}</p>
+                        {money(l.pago)}
+                        {textoPartes(l.partes, l.nome) && (
+                          <p className="text-[11px] font-normal text-muted">{textoPartes(l.partes, l.nome)}</p>
                         )}
                       </td>
                       <td className="table-cell !text-right text-muted max-md:hidden">{money(l.media)}</td>
