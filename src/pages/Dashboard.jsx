@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import MetasReserva from "../components/MetasReserva.jsx";
+import { QuadroOrcamento } from "../components/Orcamento.jsx";
 import { api, money } from "../api.js";
 import Notice from "../components/Notice.jsx";
 import PageTitle from "../components/PageTitle.jsx";
@@ -24,13 +26,17 @@ const moneyCurto = (valor) => {
 const pct = (v) => `${(v * 100).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 
 // Receitas/despesas so pagas; pendente = despesas nao pagas. "So contabiliza" tira as despesas que nao descontam do saldo (ver subcategoria).
-function totaisDosItens(itens, soContabiliza) {
+// Guardar dinheiro (categoria marcada) nao e gasto: sai das despesas e vai para "guardado".
+// Com uma categoria escolhida, ela e mostrada inteira (inclusive se for de guardar dinheiro).
+function totaisDosItens(itens, soContabiliza, porCategoria = false) {
   const validos = soContabiliza ? itens.filter((item) => item.contabiliza !== false) : itens;
   const soma = (lista) => lista.reduce((total, item) => total + Number(item.valor), 0);
+  const gasto = (item) => porCategoria || !item.guardado;
   const receitas = soma(validos.filter((item) => item.status === "PAGO" && item.tipo === "RECEITA"));
-  const despesas = soma(validos.filter((item) => item.status === "PAGO" && item.tipo === "DESPESA"));
+  const despesas = soma(validos.filter((item) => item.status === "PAGO" && item.tipo === "DESPESA" && gasto(item)));
+  const guardado = porCategoria ? 0 : soma(validos.filter((item) => item.status === "PAGO" && item.guardado));
   const pendente = soma(validos.filter((item) => item.status !== "PAGO" && item.tipo === "DESPESA"));
-  return { receitas, despesas, pendente, saldo: receitas - despesas };
+  return { receitas, despesas, guardado, pendente, saldo: receitas - despesas };
 }
 
 export default function Dashboard({ ano, setAno }) {
@@ -87,7 +93,7 @@ export default function Dashboard({ ano, setAno }) {
         const itens = item.itens.filter(
           (i) => (!categoriaId || String(i.categoriaId) === String(categoriaId)) && (!tipo || i.tipo === tipo)
         );
-        const totais = totaisDosItens(itens, soContabiliza);
+        const totais = totaisDosItens(itens, soContabiliza, Boolean(categoriaId));
         return { mes: item.mes, nome: monthNames[item.mes - 1], itens, ...totais, valorCategoria: categoriaReceita ? totais.receitas : totais.despesas };
       }),
     [meses, categoriaId, categoriaReceita, soContabiliza, tipo]
@@ -99,10 +105,11 @@ export default function Dashboard({ ano, setAno }) {
         (acc, item) => ({
           receitas: acc.receitas + item.receitas,
           despesas: acc.despesas + item.despesas,
+          guardado: acc.guardado + item.guardado,
           pendente: acc.pendente + item.pendente,
           saldo: acc.saldo + item.saldo
         }),
-        { receitas: 0, despesas: 0, pendente: 0, saldo: 0 }
+        { receitas: 0, despesas: 0, guardado: 0, pendente: 0, saldo: 0 }
       ),
     [mesesFiltrados]
   );
@@ -115,7 +122,7 @@ export default function Dashboard({ ano, setAno }) {
     const porCategoria = new Map();
     for (const m of meses) {
       for (const item of m.itens) {
-        if ((soContabiliza && item.contabiliza === false) || item.status !== "PAGO" || item.tipo !== tipoPizza) continue;
+        if ((soContabiliza && item.contabiliza === false) || item.status !== "PAGO" || item.tipo !== tipoPizza || item.guardado) continue;
         const chave = item.categoriaId ?? item.categoria ?? "-";
         const atual = porCategoria.get(chave) || { id: item.categoriaId, nome: item.categoria || "Sem categoria", valor: 0 };
         atual.valor += Number(item.valor);
@@ -209,12 +216,23 @@ export default function Dashboard({ ano, setAno }) {
           <Metric label="% dos gastos" texto={categoriaReceita ? "-" : pct(fatias.total ? totals.despesas / fatias.total : 0)} tone="text-ink" />
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-4">
+        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-5">
           <Metric label="Receitas" value={totals.receitas} tone="text-ok" />
           <Metric label="Despesas" value={totals.despesas} tone="text-danger" />
+          <Metric label="Guardado" value={totals.guardado} tone="text-sky-400" />
           <Metric label="Pendente" value={totals.pendente} tone="text-warn" />
-          <Metric label="Saldo" value={totals.saldo} tone={totals.saldo >= 0 ? "text-ok" : "text-danger"} />
+          <Metric label="Sobrou no mês" value={totals.saldo} tone={totals.saldo >= 0 ? "text-ok" : "text-danger"} />
         </div>
+      )}
+
+      {!categoria && <MetasReserva />}
+
+      {!categoria && (
+        <QuadroOrcamento
+          categorias={categorias}
+          itens={meses.find((m) => Number(m.mes) === Number(mesFim))?.itens || []}
+          titulo={`Orçamento de ${monthNames[mesFim - 1]}`}
+        />
       )}
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.6fr_1fr]">

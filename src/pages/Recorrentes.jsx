@@ -91,6 +91,7 @@ export default function Recorrentes() {
   return (
     <section>
       <PageTitle title="Recorrentes" />
+      <p className="mt-1 text-xs text-muted">Estimado = média dos 3 últimos lançamentos pagos do recorrente. Em azul quando o valor está zerado: é ele que entra na previsão.</p>
       <Notice error={error} success={success} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[360px_1fr]">
@@ -163,6 +164,7 @@ export default function Recorrentes() {
                 <th className="table-cell">Dia pgto.</th>
                 <th className="table-cell">Ativo</th>
                 <th className="table-cell text-right">Valor</th>
+                <th className="table-cell text-right" title="Média dos 3 últimos lançamentos pagos deste recorrente">Estimado</th>
                 <th className="table-cell w-32"></th>
               </tr>
             </thead>
@@ -177,6 +179,9 @@ export default function Recorrentes() {
                   <td className="table-cell">{item.diaPagamento || "-"}</td>
                   <td className="table-cell">{item.ativo ? "Sim" : "Não"}</td>
                   <td className={`table-cell text-right font-semibold ${item.tipo === "RECEITA" ? "text-ok" : "text-danger"}`}>{money(item.valor)}</td>
+                  <td className={`table-cell text-right ${Number(item.valor) > 0 ? "text-muted" : "font-semibold text-sky-400"}`} title="Média dos 3 últimos lançamentos pagos">
+                    {item.estimado ? money(item.estimado) : "-"}
+                  </td>
                   <td className="table-cell">
                     <div className="flex justify-end gap-2">
                       <button className="btn-secondary h-8" type="button" onClick={() => toggle(item)}>

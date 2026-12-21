@@ -38,10 +38,12 @@ export default function Lancamentos() {
         (acc, item) => {
           if (item.contabiliza === false) return acc;
           if (item.tipo === "RECEITA") acc.receitas += Number(item.valor);
-          if (item.tipo === "DESPESA") acc.despesas += Number(item.valor);
+          // Guardar dinheiro (categoria marcada) nao e gasto.
+          if (item.tipo === "DESPESA" && item.guardado) acc.guardado += Number(item.valor);
+          if (item.tipo === "DESPESA" && !item.guardado) acc.despesas += Number(item.valor);
           return { ...acc, saldo: acc.receitas - acc.despesas };
         },
-        { receitas: 0, despesas: 0, saldo: 0 }
+        { receitas: 0, despesas: 0, guardado: 0, saldo: 0 }
       ),
     [lancamentos]
   );
@@ -69,9 +71,13 @@ export default function Lancamentos() {
       setError("Escolha uma categoria antes de salvar o lançamento.");
       return false;
     }
+    if (!String(dados.descricao ?? "").trim()) {
+      setError("Informe a descrição do lançamento.");
+      return false;
+    }
     const valor = lerValor(dados.valor);
-    if (!dados.valor || !Number.isFinite(valor) || valor < 0) {
-      setError("Informe um valor válido.");
+    if (!dados.valor || !Number.isFinite(valor) || valor <= 0) {
+      setError("Informe um valor maior que zero.");
       return false;
     }
     try {
@@ -167,10 +173,11 @@ export default function Lancamentos() {
         </div>
 
         <div className="panel overflow-hidden p-0">
-          <div className="grid gap-2 border-b border-line p-3 md:grid-cols-3">
+          <div className="grid gap-2 border-b border-line p-3 md:grid-cols-4">
             <Summary label="Receitas" value={totals.receitas} />
             <Summary label="Despesas" value={totals.despesas} />
-            <Summary label="Saldo" value={totals.saldo} />
+            <Summary label="Guardado" value={totals.guardado} />
+            <Summary label="Sobrou" value={totals.saldo} />
           </div>
           <div className="overflow-x-auto overscroll-x-contain">
             <table className="min-w-[640px] w-full table-fixed border-collapse">

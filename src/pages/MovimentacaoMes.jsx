@@ -82,9 +82,13 @@ export default function MovimentacaoMes({ ano }) {
       setError("Escolha uma categoria antes de salvar o lançamento.");
       return false;
     }
+    if (!String(dados.descricao ?? "").trim()) {
+      setError("Informe a descrição do lançamento.");
+      return false;
+    }
     const valor = lerValor(dados.valor);
-    if (!dados.valor || !Number.isFinite(valor) || valor < 0) {
-      setError("Informe um valor válido.");
+    if (!dados.valor || !Number.isFinite(valor) || valor <= 0) {
+      setError("Informe um valor maior que zero.");
       return false;
     }
     try {
@@ -109,12 +113,14 @@ export default function MovimentacaoMes({ ano }) {
         (acc, item) => {
           if (item.contabiliza === false) return acc;
           if (item.status === "PAGO" && item.tipo === "RECEITA") acc.receitas += Number(item.valor);
-          if (item.status === "PAGO" && item.tipo === "DESPESA") acc.despesas += Number(item.valor);
+          // Guardar dinheiro (categoria marcada) nao e gasto: vai para "guardado".
+          if (item.status === "PAGO" && item.tipo === "DESPESA" && item.guardado) acc.guardado += Number(item.valor);
+          if (item.status === "PAGO" && item.tipo === "DESPESA" && !item.guardado) acc.despesas += Number(item.valor);
           if (item.status !== "PAGO" && item.tipo === "DESPESA") acc.pendente += Number(item.valor);
           acc.saldo = acc.receitas - acc.despesas;
           return acc;
         },
-        { receitas: 0, despesas: 0, pendente: 0, saldo: 0 }
+        { receitas: 0, despesas: 0, guardado: 0, pendente: 0, saldo: 0 }
       ),
     [items]
   );
@@ -153,11 +159,12 @@ export default function MovimentacaoMes({ ano }) {
       />
       <Notice error={error} success={success} />
 
-      <div className="grid gap-3 md:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Metric label="Receitas confirmadas" value={totals.receitas} tone="text-ok" />
         <Metric label="Despesas confirmadas" value={totals.despesas} tone="text-danger" />
+        <Metric label="Guardado" value={totals.guardado} tone="text-sky-400" />
         <Metric label="Pendente" value={totals.pendente} tone="text-warn" />
-        <Metric label="Saldo confirmado" value={totals.saldo} tone={totals.saldo >= 0 ? "text-ok" : "text-danger"} />
+        <Metric label="Sobrou no mês" value={totals.saldo} tone={totals.saldo >= 0 ? "text-ok" : "text-danger"} />
       </div>
 
       <div className="panel mt-4 overflow-x-auto !p-0">
@@ -212,7 +219,8 @@ function CabecalhoGrupo({ grupo, itens, colunas }) {
   const Icone = grupo.icone;
   const somar = (lista) => lista.reduce((total, item) => total + Number(item.valor), 0);
   const noSaldo = itens.filter((item) => item.contabiliza !== false);
-  const pago = somar(noSaldo.filter((item) => item.status === "PAGO"));
+  const pago = somar(noSaldo.filter((item) => item.status === "PAGO" && !item.guardado));
+  const guardado = somar(noSaldo.filter((item) => item.status === "PAGO" && item.guardado));
   const pendente = somar(noSaldo.filter((item) => item.status !== "PAGO"));
   const fora = somar(itens.filter((item) => item.contabiliza === false));
 
@@ -232,6 +240,11 @@ function CabecalhoGrupo({ grupo, itens, colunas }) {
             {pendente > 0 && (
               <span>
                 {grupo.pendente} <strong className="text-warn">{money(pendente)}</strong>
+              </span>
+            )}
+            {guardado > 0 && (
+              <span>
+                Guardado <strong className="text-sky-400">{money(guardado)}</strong>
               </span>
             )}
             {fora > 0 && (

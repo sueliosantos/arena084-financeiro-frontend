@@ -412,9 +412,13 @@ export default function Relatorio() {
       setError("Escolha uma categoria antes de salvar o lançamento.");
       return false;
     }
+    if (!String(dados.descricao ?? "").trim()) {
+      setError("Informe a descrição do lançamento.");
+      return false;
+    }
     const valor = lerValor(dados.valor);
-    if (!dados.valor || !Number.isFinite(valor) || valor < 0) {
-      setError("Informe um valor válido.");
+    if (!dados.valor || !Number.isFinite(valor) || valor <= 0) {
+      setError("Informe um valor maior que zero.");
       return false;
     }
     try {

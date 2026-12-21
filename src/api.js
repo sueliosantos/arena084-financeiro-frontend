@@ -43,6 +43,7 @@ export const api = {
   },
   categorias: {
     listar: () => request("/api/categorias"),
+    metas: () => request("/api/categorias/metas"),
     criar: (data) => request("/api/categorias", { method: "POST", body: corpo(data) }),
     atualizar: (id, data) => request(`/api/categorias/${id}`, { method: "PUT", body: corpo(data) }),
     remover: (id) => request(`/api/categorias/${id}`, { method: "DELETE" })
@@ -62,6 +63,7 @@ export const api = {
       if (filtros.desde) params.set("desde", filtros.desde);
       return request(`/api/lancamentos?${params.toString()}`);
     },
+    sugestoes: () => request("/api/lancamentos/sugestoes"),
     criar: (data) => request("/api/lancamentos", { method: "POST", body: corpo(data) }).then(avisarSubcategorias),
     interpretarVoz: (audio) => request("/api/lancamentos/voz", { method: "POST", body: audio, headers: { "Content-Type": audio.type || "audio/webm" } }),
     materializarRecorrente: (data) => request("/api/lancamentos/recorrente-mensal", { method: "POST", body: corpo(data) }).then(avisarSubcategorias),
@@ -96,7 +98,8 @@ export const api = {
     salvarDividendo: (ativo, valor) =>
       request(`/api/vendas-ativos/dividendos/${encodeURIComponent(ativo)}`, { method: "PUT", body: JSON.stringify({ valor }) })
   },
-  resumo: (ano, mes) => request(`/api/resumo?ano=${ano}${mes ? `&mes=${mes}` : ""}`)
+  resumo: (ano, mes) => request(`/api/resumo?ano=${ano}${mes ? `&mes=${mes}` : ""}`),
+  previsao: (meses = 3) => request(`/api/previsao?meses=${meses}`)
 };
 
 // Um lancamento pode criar subcategoria nova (pelo nome): avisa quem mostra a lista de sugestoes.

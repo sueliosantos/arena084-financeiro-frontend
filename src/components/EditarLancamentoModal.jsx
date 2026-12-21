@@ -44,6 +44,111 @@ export function useSubcategorias() {
   return itens;
 }
 
+// Descricoes ja usadas (autocomplete), com a categoria/subcategoria que mais tiveram.
+// Carrega uma vez por pagina; recarrega quando um lancamento e salvo.
+let sugestoesCache = null;
+export function useSugestoes() {
+  const [itens, setItens] = useState(sugestoesCache || []);
+  useEffect(() => {
+    let ativo = true;
+    const carregar = () =>
+      api.lancamentos
+        .sugestoes()
+        .then((lista) => {
+          sugestoesCache = lista;
+          if (ativo) setItens(lista);
+        })
+        .catch(() => {});
+    if (!sugestoesCache) carregar();
+    const recarregar = () => {
+      sugestoesCache = null;
+      carregar();
+    };
+    window.addEventListener("financeiro:subcategorias", recarregar);
+    return () => {
+      ativo = false;
+      window.removeEventListener("financeiro:subcategorias", recarregar);
+    };
+  }, []);
+  return itens;
+}
+
+const semAcento = (texto) => String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+
+// Descricao com autocomplete: digita "RED" e aparece "REDEMAIS". Escolher preenche a descricao
+// e, no lancamento novo, tambem tipo, categoria e subcategoria (onEscolher).
+function CampoDescricaoNomeada({ valor, onChange, onEscolher, nomeCategoria }) {
+  const sugestoes = useSugestoes().map((s) => ({ ...s, categoria: nomeCategoria.get(String(s.categoriaId)) || "" }));
+  const [aberto, setAberto] = useState(false);
+  const [marcado, setMarcado] = useState(0);
+  const busca = semAcento(valor).trim();
+  const opcoes = busca.length < 2 ? [] : sugestoes.filter((s) => semAcento(s.descricao).includes(busca) && s.descricao !== valor).slice(0, 6);
+  // As que comecam com o texto vem primeiro.
+  opcoes.sort((a, b) => Number(semAcento(b.descricao).startsWith(busca)) - Number(semAcento(a.descricao).startsWith(busca)));
+  const mostrar = aberto && opcoes.length > 0;
+
+  const escolher = (sugestao) => {
+    onEscolher(sugestao);
+    setAberto(false);
+  };
+
+  return (
+    <div className="relative">
+      <input
+        className="field"
+        placeholder="Descrição"
+        value={valor}
+        autoComplete="off"
+        onChange={(event) => {
+          onChange(event.target.value.toLocaleUpperCase("pt-BR"));
+          setAberto(true);
+          setMarcado(0);
+        }}
+        onFocus={() => setAberto(true)}
+        onBlur={() => setTimeout(() => setAberto(false), 150)}
+        onKeyDown={(event) => {
+          if (!mostrar) return;
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setMarcado((m) => Math.min(m + 1, opcoes.length - 1));
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setMarcado((m) => Math.max(m - 1, 0));
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            escolher(opcoes[marcado]);
+          } else if (event.key === "Escape") {
+            setAberto(false);
+          }
+        }}
+      />
+      {mostrar && (
+        <ul className="absolute left-0 right-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-panel shadow-lg">
+          {opcoes.map((s, i) => (
+            <li key={s.descricao}>
+              <button
+                type="button"
+                className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${i === marcado ? "bg-white/10" : "hover:bg-white/5"}`}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  escolher(s);
+                }}
+              >
+                <span className="font-medium">{s.descricao}</span>
+                <span className="truncate text-xs text-muted">{s.categoria}{s.subcategoria ? ` · ${s.subcategoria}` : ""}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function CampoDescricaoComCategorias({ nomeCategoria, ...props }) {
+  return <CampoDescricaoNomeada {...props} nomeCategoria={nomeCategoria} />;
+}
+
 // Modal de edicao usado em Lancamentos, Movimentacao Mes e Relatorio. onSalvar(dados) devolve true quando salvou.
 export default function EditarLancamentoModal({ item, categorias, onSalvar, onFechar }) {
   const [valores, setValores] = useState(() => formDoLancamento(item));
@@ -67,7 +172,7 @@ export default function EditarLancamentoModal({ item, categorias, onSalvar, onFe
             <X size={16} />
           </button>
         </div>
-        <CamposLancamento valores={valores} onChange={setValores} categorias={categorias} foraDoSaldo={foraDoSaldo} />
+        <CamposLancamento valores={valores} onChange={setValores} categorias={categorias} foraDoSaldo={foraDoSaldo} preencherPelaDescricao={false} />
         <div className="flex justify-end gap-2">
           <button className="btn-secondary" type="button" onClick={onFechar}>
             Cancelar
@@ -82,9 +187,19 @@ export default function EditarLancamentoModal({ item, categorias, onSalvar, onFe
   );
 }
 
-export function CamposLancamento({ valores, onChange, categorias, foraDoSaldo = false }) {
+// preencherPelaDescricao: no lancamento novo, escolher uma descricao do autocomplete preenche
+// tipo, categoria e subcategoria; na edicao so troca a descricao.
+export function CamposLancamento({ valores, onChange, categorias, foraDoSaldo = false, preencherPelaDescricao = true }) {
   const set = (campo, valor) => onChange({ ...valores, [campo]: valor });
   const filtradas = categorias.filter((cat) => cat.tipo === valores.tipo);
+  const nomeCategoria = new Map(categorias.map((cat) => [String(cat.id), cat.nome]));
+  const escolherSugestao = (s) => {
+    if (!preencherPelaDescricao || !nomeCategoria.has(String(s.categoriaId))) {
+      onChange({ ...valores, descricao: s.descricao });
+      return;
+    }
+    onChange({ ...valores, descricao: s.descricao, tipo: s.tipo, categoriaId: String(s.categoriaId), subcategoria: s.subcategoria || "" });
+  };
 
   return (
     <>
@@ -98,13 +213,13 @@ export function CamposLancamento({ valores, onChange, categorias, foraDoSaldo = 
           <option value="PAGO">Pago</option>
         </select>
       </div>
-      <input className="field" placeholder="Descrição" value={valores.descricao} onChange={(event) => set("descricao", event.target.value)} />
+      <CampoDescricaoComCategorias valor={valores.descricao} onChange={(texto) => set("descricao", texto)} onEscolher={escolherSugestao} nomeCategoria={nomeCategoria} />
       <input className="field" placeholder="Observação" value={valores.observacao} onChange={(event) => set("observacao", event.target.value)} />
       <div className="grid grid-cols-2 gap-2">
         <input className="field" type="text" inputMode="decimal" placeholder="Valor" value={valores.valor} onChange={(event) => set("valor", valorDigitado(event.target.value))} />
         <input className="field" type="date" value={valores.data} onChange={(event) => set("data", event.target.value)} />
       </div>
-      <select className="field" value={valores.categoriaId} onChange={(event) => set("categoriaId", event.target.value)}>
+      <select className="field" value={valores.categoriaId} onChange={(event) => onChange({ ...valores, categoriaId: event.target.value, subcategoria: "" })}>
         <option value="">Categoria</option>
         {filtradas.map((cat) => (
           <option key={cat.id} value={cat.id}>
@@ -114,6 +229,7 @@ export function CamposLancamento({ valores, onChange, categorias, foraDoSaldo = 
       </select>
       <CampoSubcategoria
         valor={valores.subcategoria ?? ""}
+        categoriaId={valores.categoriaId}
         onChange={(nome) => set("subcategoria", nome)}
         despesa={valores.tipo === "DESPESA"}
         foraDoSaldo={foraDoSaldo}
@@ -126,15 +242,17 @@ const NOVA = "__nova__";
 
 // Subcategoria opcional: lista das cadastradas + "Incluir nova", que salva na hora (sempre em maiusculas).
 // Na despesa, e ela que diz se o valor sai do saldo do mes.
-function CampoSubcategoria({ valor, onChange, despesa, foraDoSaldo }) {
-  const subcategorias = useSubcategorias();
+function CampoSubcategoria({ valor, onChange, despesa, foraDoSaldo, categoriaId }) {
+  const todas = useSubcategorias();
+  // So as da categoria escolhida (e as que ainda nao tem categoria).
+  const subcategorias = todas.filter((sub) => !sub.categoriaId || !categoriaId || String(sub.categoriaId) === String(categoriaId));
   const [criando, setCriando] = useState(false);
   const [nome, setNome] = useState("");
   const [desconta, setDesconta] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
   // Nome antigo que nao esta na lista (ex.: removida) continua aparecendo.
-  const escolhida = subcategorias.find((sub) => sub.nome === valor);
+  const escolhida = todas.find((sub) => sub.nome === valor);
   const existe = !valor || Boolean(escolhida);
   const descontaDoSaldo = valor ? escolhida?.descontaSaldo === true : !foraDoSaldo;
 
@@ -144,8 +262,8 @@ function CampoSubcategoria({ valor, onChange, despesa, foraDoSaldo }) {
     setSalvando(true);
     setErro("");
     try {
-      const jaTem = subcategorias.find((sub) => sub.nome === limpo);
-      if (!jaTem) await api.subcategorias.criar({ nome: limpo, descontaSaldo: desconta });
+      const jaTem = todas.find((sub) => sub.nome === limpo);
+      if (!jaTem) await api.subcategorias.criar({ nome: limpo, descontaSaldo: desconta, categoriaId: categoriaId || null });
       onChange(limpo);
       setCriando(false);
       setNome("");
@@ -205,7 +323,7 @@ function CampoSubcategoria({ valor, onChange, despesa, foraDoSaldo }) {
         }}
       >
         <option value="">Subcategoria (opcional)</option>
-        {!existe && <option value={valor}>{valor}</option>}
+        {(!existe || (valor && !subcategorias.some((sub) => sub.nome === valor))) && <option value={valor}>{valor}</option>}
         {subcategorias.map((sub) => (
           <option key={sub.id} value={sub.nome}>
             {sub.nome}

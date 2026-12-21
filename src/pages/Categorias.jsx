@@ -6,7 +6,8 @@ import PageTitle from "../components/PageTitle.jsx";
 
 export default function Categorias() {
   const [items, setItems] = useState([]);
-  const [form, setForm] = useState({ nome: "", tipo: "DESPESA" });
+  const [form, setForm] = useState({ nome: "", tipo: "DESPESA", guardaDinheiro: false });
+  const [alterando, setAlterando] = useState(null);
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -29,7 +30,7 @@ export default function Categorias() {
         await api.categorias.criar(form);
         setSuccess("Categoria criada.");
       }
-      setForm({ nome: "", tipo: "DESPESA" });
+      setForm({ nome: "", tipo: "DESPESA", guardaDinheiro: false });
       setEditing(null);
       await carregar();
     } catch (err) {
@@ -39,7 +40,24 @@ export default function Categorias() {
 
   const editar = (item) => {
     setEditing(item.id);
-    setForm({ nome: item.nome, tipo: item.tipo });
+    setForm({ nome: item.nome, tipo: item.tipo, guardaDinheiro: item.guardaDinheiro === true });
+  };
+
+  // Liga/desliga direto na lista.
+  const alternarGuarda = async (item) => {
+    setError("");
+    setSuccess("");
+    setAlterando(item.id);
+    try {
+      await api.categorias.atualizar(item.id, { guardaDinheiro: !item.guardaDinheiro });
+      if (editing === item.id) setForm((atual) => ({ ...atual, guardaDinheiro: !item.guardaDinheiro }));
+      setSuccess(`${item.nome}: ${item.guardaDinheiro ? "volta a contar como gasto" : "passa a contar como dinheiro guardado"}.`);
+      await carregar();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAlterando(null);
+    }
   };
 
   const remover = async (id) => {
@@ -60,6 +78,15 @@ export default function Categorias() {
             <option value="DESPESA">Despesa</option>
             <option value="RECEITA">Receita</option>
           </select>
+          {form.tipo === "DESPESA" && (
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5" checked={form.guardaDinheiro} onChange={(event) => setForm({ ...form, guardaDinheiro: event.target.checked })} />
+              <span>
+                Guardar dinheiro
+                <small className="block text-muted">Reserva, poupança, investimento de verdade: não conta como gasto, aparece como "Guardado".</small>
+              </span>
+            </label>
+          )}
           <button className="btn w-full" type="submit">
             {editing ? <Save size={16} /> : <Plus size={16} />}
             {editing ? "Salvar" : "Adicionar"}
@@ -72,6 +99,7 @@ export default function Categorias() {
               <tr>
                 <th className="table-cell">Nome</th>
                 <th className="table-cell">Tipo</th>
+                <th className="table-cell !text-center">Guardar dinheiro</th>
                 <th className="table-cell w-40"></th>
               </tr>
             </thead>
@@ -80,6 +108,20 @@ export default function Categorias() {
                 <tr key={item.id}>
                   <td className="table-cell">{item.nome}</td>
                   <td className="table-cell">{item.tipo}</td>
+                  <td className="table-cell !text-center">
+                    {item.tipo === "DESPESA" ? (
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5 cursor-pointer align-middle"
+                        checked={item.guardaDinheiro === true}
+                        disabled={alterando === item.id}
+                        onChange={() => alternarGuarda(item)}
+                        aria-label={`${item.nome}: guardar dinheiro`}
+                      />
+                    ) : (
+                      <span className="text-muted">-</span>
+                    )}
+                  </td>
                   <td className="table-cell">
                     <div className="flex justify-end gap-2">
                       <button className="btn-secondary h-8" type="button" onClick={() => editar(item)}>
@@ -100,9 +142,10 @@ export default function Categorias() {
   );
 }
 
-// Subcategorias sao livres (nao dependem da categoria) e opcionais no lancamento.
+// Subcategorias: opcionais no lancamento; cada uma pode ter uma categoria dona (filtra a lista no lancamento).
 export function Subcategorias() {
   const [items, setItems] = useState([]);
+  const [categorias, setCategorias] = useState([]);
   const [nome, setNome] = useState("");
   const [descontaSaldo, setDescontaSaldo] = useState(false);
   const [alterando, setAlterando] = useState(null);
@@ -110,7 +153,27 @@ export function Subcategorias() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const carregar = async () => setItems(await api.subcategorias.listar());
+  const carregar = async () => {
+    const [subs, cats] = await Promise.all([api.subcategorias.listar(), api.categorias.listar()]);
+    setCategorias(cats);
+    // Agrupadas pela categoria (as sem categoria no fim).
+    setItems([...subs].sort((a, b) => (a.categoria?.nome || "~").localeCompare(b.categoria?.nome || "~", "pt-BR") || a.nome.localeCompare(b.nome, "pt-BR")));
+  };
+
+  const trocarCategoria = async (item, categoriaId) => {
+    setError("");
+    setSuccess("");
+    setAlterando(item.id);
+    try {
+      await api.subcategorias.atualizar(item.id, { categoriaId: categoriaId || null });
+      setSuccess(`${item.nome}: categoria atualizada.`);
+      await carregar();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAlterando(null);
+    }
+  };
 
   useEffect(() => {
     carregar().catch((err) => setError(err.message));
@@ -207,6 +270,7 @@ export function Subcategorias() {
             <thead className="bg-black/20">
               <tr>
                 <th className="table-cell">Nome</th>
+                <th className="table-cell">Categoria</th>
                 <th className="table-cell !text-center">Desconta do saldo</th>
                 <th className="table-cell w-32 !text-right max-md:hidden">Lançamentos</th>
                 <th className="table-cell w-28"></th>
@@ -216,6 +280,24 @@ export function Subcategorias() {
               {items.map((item) => (
                 <tr key={item.id}>
                   <td className="table-cell">{item.nome}</td>
+                  <td className="table-cell">
+                    <select
+                      className="field !h-8 !py-0 text-sm"
+                      value={item.categoriaId ?? ""}
+                      disabled={alterando === item.id}
+                      onChange={(event) => trocarCategoria(item, event.target.value)}
+                      aria-label={`Categoria de ${item.nome}`}
+                    >
+                      <option value="">Sem categoria</option>
+                      {categorias
+                        .filter((cat) => cat.tipo === "DESPESA" || String(cat.id) === String(item.categoriaId))
+                        .map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.nome}
+                          </option>
+                        ))}
+                    </select>
+                  </td>
                   <td className="table-cell !text-center">
                     <input
                       type="checkbox"
