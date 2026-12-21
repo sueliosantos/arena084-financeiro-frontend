@@ -1,4 +1,4 @@
-import { ArrowLeft, FileDown, Pencil, Plus, Save, Scale, Trash2, X } from "lucide-react";
+import { FileDown, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, dateBR, dateInput, lerValor, money, valorDigitado } from "../api.js";
 import Notice from "../components/Notice.jsx";
@@ -82,6 +82,16 @@ export default function VendasAtivos({ ano }) {
   }, [vendas, ano]);
 
   const tipos = useMemo(() => [...new Set(vendas.map((v) => v.tipo))].sort(), [vendas]);
+  // Ativos ja usados (autocomplete da venda), com o tipo da venda mais recente de cada um.
+  const ativosUsados = useMemo(() => {
+    const mapa = new Map();
+    for (const v of [...vendas].sort((a, b) => new Date(b.data) - new Date(a.data))) {
+      const nome = normalizar(v.ativo);
+      if (nome && !mapa.has(nome)) mapa.set(nome, { ativo: nome, tipo: v.tipo, vendas: 0 });
+      if (nome) mapa.get(nome).vendas += 1;
+    }
+    return [...mapa.values()].sort((a, b) => a.ativo.localeCompare(b.ativo, "pt-BR"));
+  }, [vendas]);
 
   const filtradas = useMemo(() => {
     const termo = normalizar(busca);
@@ -197,15 +207,7 @@ export default function VendasAtivos({ ano }) {
       <PageTitle
         title="Vendas de ativos"
         actions={
-          <div className="grid grid-cols-3 gap-2 sm:flex">
-            <button
-              className={aba === "conta" ? "btn" : "btn-secondary"}
-              type="button"
-              onClick={() => setAba(aba === "conta" ? "vendas" : "conta")}
-            >
-              {aba === "conta" ? <ArrowLeft size={16} /> : <Scale size={16} />}
-              {aba === "conta" ? "Vendas" : "Conta real"}
-            </button>
+          <div className="grid grid-cols-2 gap-2 sm:flex">
             <button
               className="btn-secondary"
               type="button"
@@ -226,6 +228,7 @@ export default function VendasAtivos({ ano }) {
       <div className="sem-scrollbar flex gap-1 overflow-x-auto rounded-2xl border border-white/[0.08] bg-white/[0.03] p-1 sm:w-fit">
         {[
           ["vendas", "Vendas"],
+          ["agrupado", "Agrupado"],
           ["conta", "Conta real"]
         ].map(([valor, rotulo]) => (
           <button
@@ -309,6 +312,9 @@ export default function VendasAtivos({ ano }) {
         </strong>
       </div>
 
+      {aba === "agrupado" ? (
+        <VendasAgrupadas vendas={filtradas} />
+      ) : (
       <div className="panel overflow-x-auto p-0">
         <table className="w-full min-w-[980px] border-collapse">
           <thead>
@@ -384,11 +390,136 @@ export default function VendasAtivos({ ano }) {
           )}
         </table>
       </div>
+      )}
       </>
       )}
 
-      {editando && <VendaModal venda={editando} tipos={tipos} onSalvar={salvar} onFechar={() => setEditando(null)} />}
+      {editando && <VendaModal venda={editando} tipos={tipos} ativos={ativosUsados} onSalvar={salvar} onFechar={() => setEditando(null)} />}
     </section>
+  );
+}
+
+// Nome do grupo por tipo: AÇÃO -> Ações, FII -> FIIs, ETF -> ETFs.
+const ORDEM_TIPOS = ["AÇÃO", "FII", "ETF"];
+const nomeDoTipo = (tipo) => ({ "AÇÃO": "Ações", ACAO: "Ações", FII: "FIIs", ETF: "ETFs" })[tipo] || tipo;
+
+// Aba "Agrupado": um bloco por tipo de ativo e, dentro, uma linha por ativo com os totais (respeita os filtros).
+function VendasAgrupadas({ vendas }) {
+  const grupos = useMemo(() => {
+    const porTipo = new Map();
+    for (const v of vendas) {
+      const { totalCompra, totalVenda, resultado } = calcular(v);
+      const tipo = v.tipo || "OUTROS";
+      const g = porTipo.get(tipo) || { tipo, ativos: new Map(), compra: 0, venda: 0, resultado: 0 };
+      const ativo = normalizar(v.ativo);
+      const a = g.ativos.get(ativo) || { ativo, vendas: 0, quantidade: 0, compra: 0, venda: 0, resultado: 0 };
+      a.vendas += 1;
+      a.quantidade += numero(v.quantidade);
+      a.compra += totalCompra;
+      a.venda += totalVenda;
+      a.resultado += resultado;
+      g.ativos.set(ativo, a);
+      g.compra += totalCompra;
+      g.venda += totalVenda;
+      g.resultado += resultado;
+      porTipo.set(tipo, g);
+    }
+    const posicao = (t) => (ORDEM_TIPOS.indexOf(t) === -1 ? 99 : ORDEM_TIPOS.indexOf(t));
+    return [...porTipo.values()]
+      .sort((a, b) => posicao(a.tipo) - posicao(b.tipo) || a.tipo.localeCompare(b.tipo, "pt-BR"))
+      .map((g) => ({ ...g, ativos: [...g.ativos.values()].sort((a, b) => a.ativo.localeCompare(b.ativo, "pt-BR")) }));
+  }, [vendas]);
+
+  if (!grupos.length) return <div className="panel text-sm text-muted">Nenhuma venda encontrada.</div>;
+
+  return (
+    <div className="space-y-6">
+      {grupos.map((g) => (
+        <div key={g.tipo} className="panel overflow-hidden p-0">
+          {/* Cabecalho do grupo em destaque: faixa colorida pelo resultado do tipo. */}
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 border-b border-l-4 px-4 py-4 sm:px-5 ${
+              g.resultado >= 0 ? "border-b-emerald-400/30 border-l-emerald-400 bg-emerald-400/[0.08]" : "border-b-red-400/30 border-l-red-400 bg-red-400/[0.08]"
+            }`}
+          >
+            <div>
+              <h2 className="text-xl font-extrabold tracking-tight sm:text-2xl">{nomeDoTipo(g.tipo)}</h2>
+              <p className="text-xs font-medium text-muted">
+                {g.ativos.length} ativo(s) · {money(g.compra)} → {money(g.venda)}
+              </p>
+            </div>
+            <strong className={`text-right text-xl font-extrabold tracking-tight sm:text-2xl ${tonResultado(g.resultado)}`}>
+              {money(g.resultado)} <span className="ml-1 text-sm font-bold">{percentual(g.resultado, g.compra)}</span>
+            </strong>
+          </div>
+          {/* Celular: um cartao por ativo, sem rolagem lateral. */}
+          <ul className="divide-y divide-white/[0.06] md:hidden">
+            {g.ativos.map((a) => (
+              <li key={a.ativo} className="px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-semibold">{a.ativo}</span>
+                  <span className={`shrink-0 text-right font-semibold ${tonResultado(a.resultado)}`}>
+                    {money(a.resultado)} <span className="text-xs font-medium">{percentual(a.resultado, a.compra)}</span>
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-wrap justify-between gap-x-3 text-xs text-muted">
+                  <span>
+                    {a.vendas} venda(s) · {a.quantidade.toLocaleString("pt-BR")} un.
+                  </span>
+                  <span>
+                    {money(a.compra)} → {money(a.venda)}
+                  </span>
+                </div>
+              </li>
+            ))}
+            <li className="flex items-baseline justify-between gap-3 bg-white/[0.03] px-4 py-3 text-sm font-semibold">
+              <span>Total {nomeDoTipo(g.tipo)}</span>
+              <span className="text-right text-xs text-muted">
+                {money(g.compra)} → {money(g.venda)}
+              </span>
+            </li>
+          </ul>
+          <table className="hidden w-full border-collapse md:table">
+            <thead>
+              <tr>
+                <th className="table-cell">Ativo</th>
+                <th className="table-cell text-right">Vendas</th>
+                <th className="table-cell text-right">Qtd</th>
+                <th className="table-cell text-right">Total compra</th>
+                <th className="table-cell text-right">Total venda</th>
+                <th className="table-cell text-right">Total lucro/prejuízo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {g.ativos.map((a) => (
+                <tr key={a.ativo}>
+                  <td className="table-cell font-semibold">{a.ativo}</td>
+                  <td className="table-cell text-right text-muted">{a.vendas}</td>
+                  <td className="table-cell text-right text-muted">{a.quantidade.toLocaleString("pt-BR")}</td>
+                  <td className="table-cell text-right text-muted">{money(a.compra)}</td>
+                  <td className="table-cell text-right text-muted">{money(a.venda)}</td>
+                  <td className={`table-cell text-right font-semibold ${tonResultado(a.resultado)}`}>
+                    {money(a.resultado)} <span className="ml-1 text-xs font-medium">{percentual(a.resultado, a.compra)}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="font-semibold">
+                <td className="table-cell" colSpan={3}>
+                  Total {nomeDoTipo(g.tipo)}
+                </td>
+                <td className="table-cell text-right">{money(g.compra)}</td>
+                <td className="table-cell text-right">{money(g.venda)}</td>
+                <td className={`table-cell text-right ${tonResultado(g.resultado)}`}>
+                  {money(g.resultado)} <span className="ml-1 text-xs font-medium">{percentual(g.resultado, g.compra)}</span>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -401,7 +532,82 @@ function Cartao({ label, valor, tom = "text-ink" }) {
   );
 }
 
-function VendaModal({ venda, tipos, onSalvar, onFechar }) {
+// Ativo com autocomplete: digita "HG" e aparecem os ja usados (escolher preenche o tipo).
+// Ativo novo: e so digitar; ele passa a existir ao salvar a venda. Sempre em maiusculas, sem espacos.
+function CampoAtivo({ valor, ativos, onChange, onEscolher }) {
+  const [aberto, setAberto] = useState(false);
+  const [marcado, setMarcado] = useState(0);
+  const busca = normalizar(valor);
+  const opcoes = busca
+    ? ativos
+        .filter((a) => a.ativo.includes(busca) && a.ativo !== busca)
+        .sort((a, b) => Number(b.ativo.startsWith(busca)) - Number(a.ativo.startsWith(busca)))
+        .slice(0, 6)
+    : [];
+  const existe = ativos.some((a) => a.ativo === busca);
+  const mostrar = aberto && opcoes.length > 0;
+  const escolher = (a) => {
+    onEscolher(a);
+    setAberto(false);
+  };
+  return (
+    <div className="relative">
+      <input
+        className="field"
+        placeholder="Ativo (ex. HGLG11)"
+        value={valor}
+        autoComplete="off"
+        required
+        onChange={(event) => {
+          onChange(event.target.value.toUpperCase().replace(/\s+/g, ""));
+          setAberto(true);
+          setMarcado(0);
+        }}
+        onFocus={() => setAberto(true)}
+        onBlur={() => setTimeout(() => setAberto(false), 150)}
+        onKeyDown={(event) => {
+          if (!mostrar) return;
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setMarcado((m) => Math.min(m + 1, opcoes.length - 1));
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setMarcado((m) => Math.max(m - 1, 0));
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            escolher(opcoes[marcado]);
+          } else if (event.key === "Escape") setAberto(false);
+        }}
+      />
+      {mostrar && (
+        <ul className="absolute left-0 right-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-lg border border-line bg-panel shadow-lg">
+          {opcoes.map((a, i) => (
+            <li key={a.ativo}>
+              <button
+                type="button"
+                className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${i === marcado ? "bg-white/10" : "hover:bg-white/5"}`}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  escolher(a);
+                }}
+              >
+                <span className="font-semibold">{a.ativo}</span>
+                <span className="text-xs text-muted">
+                  {a.tipo} · {a.vendas} venda(s)
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {busca && !mostrar && (
+        <p className="mt-1 text-[11px] text-muted">{existe ? "Ativo já cadastrado." : "Ativo novo: entra na lista ao salvar."}</p>
+      )}
+    </div>
+  );
+}
+
+function VendaModal({ venda, tipos, ativos = [], onSalvar, onFechar }) {
   const [valores, setValores] = useState(() => (venda.id ? formDaVenda(venda) : formVazio()));
   const set = (campo) => (event) => setValores({ ...valores, [campo]: event.target.value });
   const setNumero = (campo) => (event) => setValores({ ...valores, [campo]: valorDigitado(event.target.value) });
@@ -420,7 +626,7 @@ function VendaModal({ venda, tipos, onSalvar, onFechar }) {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (await onSalvar(valores)) onFechar();
+    if (await onSalvar({ ...valores, ativo: normalizar(valores.ativo).replace(/\s+/g, "") })) onFechar();
   };
 
   return (
@@ -434,7 +640,12 @@ function VendaModal({ venda, tipos, onSalvar, onFechar }) {
         </div>
         <div className="grid grid-cols-2 gap-2">
           <input className="field" type="date" value={valores.data} onChange={set("data")} required />
-          <input className="field" placeholder="Ativo (ex. HGLG11)" value={valores.ativo} onChange={set("ativo")} required />
+          <CampoAtivo
+            valor={valores.ativo}
+            ativos={ativos}
+            onChange={(texto) => setValores({ ...valores, ativo: texto })}
+            onEscolher={(a) => setValores({ ...valores, ativo: a.ativo, tipo: a.tipo || valores.tipo })}
+          />
         </div>
         <div className="grid grid-cols-2 gap-2">
           {novoTipo === null ? (
