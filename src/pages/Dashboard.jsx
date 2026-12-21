@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import MetasReserva from "../components/MetasReserva.jsx";
-import { QuadroOrcamento } from "../components/Orcamento.jsx";
+import { QuadroOrcamento, itensDoOrcamento } from "../components/Orcamento.jsx";
 import { api, money } from "../api.js";
 import Notice from "../components/Notice.jsx";
 import PageTitle from "../components/PageTitle.jsx";
@@ -230,7 +230,7 @@ export default function Dashboard({ ano, setAno }) {
       {!categoria && (
         <QuadroOrcamento
           categorias={categorias}
-          itens={meses.find((m) => Number(m.mes) === Number(mesFim))?.itens || []}
+          itens={itensDoOrcamento(meses.find((m) => Number(m.mes) === Number(mesFim)))}
           titulo={`Orçamento de ${monthNames[mesFim - 1]}`}
         />
       )}

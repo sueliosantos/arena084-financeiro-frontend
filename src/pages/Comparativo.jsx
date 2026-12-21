@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, money } from "../api.js";
 import Notice from "../components/Notice.jsx";
-import { consumoPorCategoria } from "../components/Orcamento.jsx";
+import { consumoPorCategoria, itensDoOrcamento } from "../components/Orcamento.jsx";
 import PageTitle from "../components/PageTitle.jsx";
 
 const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -50,7 +50,8 @@ export default function Comparativo({ ano, setAno }) {
     Promise.all([api.categorias.listar(), ...anos.map((a) => api.resumo(a))])
       .then(([cats, ...resumos]) => {
         const mapa = new Map();
-        resumos.forEach((r) => r.meses.forEach((m) => mapa.set(`${r.ano}-${m.mes}`, m.itens)));
+        // Guarda o mes inteiro: categorias pelo orcamento (cartao pela fatura), totais pelo saldo.
+        resumos.forEach((r) => r.meses.forEach((m) => mapa.set(`${r.ano}-${m.mes}`, m)));
         setCategorias(cats);
         setItensPorMes(mapa);
       })
@@ -70,8 +71,8 @@ export default function Comparativo({ ano, setAno }) {
   }, [modo]);
 
   const tabela = useMemo(() => {
-    const porMes = periodo.map((p) => consumoPorCategoria(itensPorMes.get(`${p.ano}-${p.mes}`)));
-    const totais = periodo.map((p) => totaisDoMes(itensPorMes.get(`${p.ano}-${p.mes}`)));
+    const porMes = periodo.map((p) => consumoPorCategoria(itensDoOrcamento(itensPorMes.get(`${p.ano}-${p.mes}`))));
+    const totais = periodo.map((p) => totaisDoMes(itensPorMes.get(`${p.ano}-${p.mes}`)?.itens));
     const ultimo = QTD_MESES - 1;
     const linhas = categorias
       .filter((cat) => cat.tipo === "DESPESA" && !cat.guardaDinheiro)

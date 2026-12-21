@@ -1,6 +1,13 @@
 import { money } from "../api.js";
 import { mesAno } from "./EditarLancamentoModal.jsx";
 
+// Itens do orcamento de um mes do resumo: o cartao conta pela fatura. O adiantamento (ABAT CARTAO) sai do mes
+// em que foi pago e entra no mes da fatura que abate; o saldo continua pela data (m.itens).
+export function itensDoOrcamento(m) {
+  if (!m) return [];
+  return [...(m.itens || []).filter((i) => !i.faturaCartao), ...(m.adiantamentosFatura || [])];
+}
+
 // Gasto de cada categoria num mes, a partir dos itens do resumo.
 // Conta toda despesa da categoria, inclusive a compra no cartao (que nao desconta do saldo, porque sai na fatura):
 // o mercado pago no cartao e gasto de mercado. Fica de fora so o "guardar dinheiro".

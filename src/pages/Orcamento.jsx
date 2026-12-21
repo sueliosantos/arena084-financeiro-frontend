@@ -2,7 +2,7 @@ import { Check, Pencil, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, lerValor, money, valorDigitado } from "../api.js";
 import Notice from "../components/Notice.jsx";
-import { BarraOrcamento, consumoPorCategoria, situacao, textoPartes } from "../components/Orcamento.jsx";
+import { BarraOrcamento, consumoPorCategoria, itensDoOrcamento, situacao, textoPartes } from "../components/Orcamento.jsx";
 import PageTitle from "../components/PageTitle.jsx";
 
 const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -26,7 +26,7 @@ export default function Orcamento({ ano, setAno }) {
     const anos = Number(mes) <= 3 ? [Number(ano) - 1, Number(ano)] : [Number(ano)];
     const [cats, ...resumos] = await Promise.all([api.categorias.listar(), ...anos.map((a) => api.resumo(a))]);
     const mapa = new Map();
-    resumos.forEach((r) => r.meses.forEach((m) => mapa.set(`${r.ano}-${m.mes}`, m.itens)));
+    resumos.forEach((r) => r.meses.forEach((m) => mapa.set(`${r.ano}-${m.mes}`, itensDoOrcamento(m))));
     setCategorias(cats);
     setItensPorMes(mapa);
   };
