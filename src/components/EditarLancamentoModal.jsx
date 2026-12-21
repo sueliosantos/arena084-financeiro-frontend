@@ -10,7 +10,9 @@ export const formLancamentoVazio = {
   data: dateInput(new Date()),
   status: "PAGO",
   categoriaId: "",
-  subcategoria: ""
+  subcategoria: "",
+  faturaCartaoId: "",
+  faturaMes: ""
 };
 
 export const formDoLancamento = (item) => ({
@@ -21,8 +23,52 @@ export const formDoLancamento = (item) => ({
   data: dateInput(item.data),
   status: item.status,
   categoriaId: item.categoriaId ? String(item.categoriaId) : "",
-  subcategoria: item.subcategoria?.nome || ""
+  subcategoria: item.subcategoria?.nome || "",
+  faturaCartaoId: item.faturaCartaoId ? String(item.faturaCartaoId) : "",
+  faturaMes: item.faturaMes ? String(item.faturaMes).slice(0, 7) : ""
 });
+
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+// "2027-01" -> "jan/2027"
+export const mesAno = (aaaamm) => {
+  const [a, m] = String(aaaamm || "").split("-");
+  return a && m ? `${MESES_CURTOS[Number(m) - 1]}/${a}` : "";
+};
+// "AAAA-MM" do mes da data somado de n meses.
+const mesDaData = (data, n = 0) => {
+  const [a, m] = String(data || "").split("-").map(Number);
+  if (!a || !m) return "";
+  const t = a * 12 + (m - 1) + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+};
+const ehCategoriaCartao = (nome) => /CART[AÃ]O/i.test(nome || "");
+
+// Texto do adiantamento na lista: "NUBANCK · fatura jan/2027".
+export function textoFatura(item) {
+  const cartao = typeof item.faturaCartao === "string" ? item.faturaCartao : item.faturaCartao?.descricao;
+  return cartao ? `${cartao} · fatura ${mesAno(String(item.faturaMes || "").slice(0, 7))}` : "";
+}
+
+// Cartoes = recorrentes ativos das categorias de cartao (a fatura de cada um).
+let cartoesCache = null;
+function useCartoes() {
+  const [itens, setItens] = useState(cartoesCache || []);
+  useEffect(() => {
+    if (cartoesCache) return;
+    let ativo = true;
+    api.recorrentes
+      .listar()
+      .then((lista) => {
+        cartoesCache = lista.filter((r) => r.ativo && r.tipo === "DESPESA" && ehCategoriaCartao(r.categoria?.nome));
+        if (ativo) setItens(cartoesCache);
+      })
+      .catch(() => {});
+    return () => {
+      ativo = false;
+    };
+  }, []);
+  return itens;
+}
 
 // Lista de subcategorias para sugestao; recarrega quando um lancamento cria uma nova.
 export function useSubcategorias() {
@@ -172,7 +218,7 @@ export default function EditarLancamentoModal({ item, categorias, onSalvar, onFe
             <X size={16} />
           </button>
         </div>
-        <CamposLancamento valores={valores} onChange={setValores} categorias={categorias} foraDoSaldo={foraDoSaldo} preencherPelaDescricao={false} />
+        <CamposLancamento valores={valores} onChange={setValores} categorias={categorias} foraDoSaldo={foraDoSaldo} preencherPelaDescricao={false} ehFatura={Boolean(item.recorrenteId || item.simulado)} />
         <div className="flex justify-end gap-2">
           <button className="btn-secondary" type="button" onClick={onFechar}>
             Cancelar
@@ -189,7 +235,8 @@ export default function EditarLancamentoModal({ item, categorias, onSalvar, onFe
 
 // preencherPelaDescricao: no lancamento novo, escolher uma descricao do autocomplete preenche
 // tipo, categoria e subcategoria; na edicao so troca a descricao.
-export function CamposLancamento({ valores, onChange, categorias, foraDoSaldo = false, preencherPelaDescricao = true }) {
+// ehFatura: o proprio pagamento da fatura (recorrente do cartao) nao pergunta cartao/fatura.
+export function CamposLancamento({ valores, onChange, categorias, foraDoSaldo = false, preencherPelaDescricao = true, ehFatura = false }) {
   const set = (campo, valor) => onChange({ ...valores, [campo]: valor });
   const filtradas = categorias.filter((cat) => cat.tipo === valores.tipo);
   const nomeCategoria = new Map(categorias.map((cat) => [String(cat.id), cat.nome]));
@@ -198,13 +245,13 @@ export function CamposLancamento({ valores, onChange, categorias, foraDoSaldo = 
       onChange({ ...valores, descricao: s.descricao });
       return;
     }
-    onChange({ ...valores, descricao: s.descricao, tipo: s.tipo, categoriaId: String(s.categoriaId), subcategoria: s.subcategoria || "" });
+    onChange({ ...valores, descricao: s.descricao, tipo: s.tipo, categoriaId: String(s.categoriaId), subcategoria: s.subcategoria || "", faturaCartaoId: "", faturaMes: "" });
   };
 
   return (
     <>
       <div className="grid grid-cols-2 gap-2">
-        <select className="field" value={valores.tipo} onChange={(event) => onChange({ ...valores, tipo: event.target.value, categoriaId: "" })}>
+        <select className="field" value={valores.tipo} onChange={(event) => onChange({ ...valores, tipo: event.target.value, categoriaId: "", faturaCartaoId: "", faturaMes: "" })}>
           <option value="DESPESA">Despesa</option>
           <option value="RECEITA">Receita</option>
         </select>
@@ -219,7 +266,7 @@ export function CamposLancamento({ valores, onChange, categorias, foraDoSaldo = 
         <input className="field" type="text" inputMode="decimal" placeholder="Valor" value={valores.valor} onChange={(event) => set("valor", valorDigitado(event.target.value))} />
         <input className="field" type="date" value={valores.data} onChange={(event) => set("data", event.target.value)} />
       </div>
-      <select className="field" value={valores.categoriaId} onChange={(event) => onChange({ ...valores, categoriaId: event.target.value, subcategoria: "" })}>
+      <select className="field" value={valores.categoriaId} onChange={(event) => onChange({ ...valores, categoriaId: event.target.value, subcategoria: "", faturaCartaoId: "", faturaMes: "" })}>
         <option value="">Categoria</option>
         {filtradas.map((cat) => (
           <option key={cat.id} value={cat.id}>
@@ -234,7 +281,54 @@ export function CamposLancamento({ valores, onChange, categorias, foraDoSaldo = 
         despesa={valores.tipo === "DESPESA"}
         foraDoSaldo={foraDoSaldo}
       />
+      {valores.tipo === "DESPESA" && !ehFatura && ehCategoriaCartao(nomeCategoria.get(String(valores.categoriaId))) && (
+        <CampoFaturaCartao valores={valores} onChange={onChange} />
+      )}
     </>
+  );
+}
+
+// Adiantamento de cartao (ex.: ABAT CARTAO): qual cartao e qual fatura ele abate.
+// Fatura vazia = a proxima (pago em dezembro abate a de janeiro), acompanhando a data.
+function CampoFaturaCartao({ valores, onChange }) {
+  const cartoes = useCartoes();
+  const proxima = mesDaData(valores.data, 1);
+  const opcoes = [0, 1, 2, 3].map((n) => mesDaData(valores.data, n)).filter(Boolean);
+  if (valores.faturaMes && !opcoes.includes(valores.faturaMes)) opcoes.push(valores.faturaMes);
+  const fatura = valores.faturaMes || proxima;
+  const cartao = cartoes.find((c) => String(c.id) === String(valores.faturaCartaoId));
+  return (
+    <div className="space-y-1 rounded-lg border border-line p-2">
+      <div className="grid grid-cols-2 gap-2">
+        <select className="field" value={valores.faturaCartaoId} onChange={(event) => onChange({ ...valores, faturaCartaoId: event.target.value })} aria-label="Cartão">
+          <option value="">Cartão (adiantamento)</option>
+          {valores.faturaCartaoId && !cartao && <option value={valores.faturaCartaoId}>Cartão #{valores.faturaCartaoId}</option>}
+          {cartoes.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.descricao}
+            </option>
+          ))}
+        </select>
+        <select
+          className="field"
+          value={valores.faturaMes === proxima ? "" : valores.faturaMes}
+          disabled={!valores.faturaCartaoId}
+          onChange={(event) => onChange({ ...valores, faturaMes: event.target.value })}
+          aria-label="Fatura"
+        >
+          {opcoes.map((m) => (
+            <option key={m} value={m === proxima ? "" : m}>
+              Fatura {mesAno(m)}{m === proxima ? " (próxima)" : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="text-xs text-muted">
+        {cartao
+          ? `Sai do saldo em ${mesAno(mesDaData(valores.data))} e abate a fatura de ${mesAno(fatura)} do ${cartao.descricao}.`
+          : "Adiantou o cartão? Escolha qual; a fatura é a próxima, se não mudar."}
+      </p>
+    </div>
   );
 }
 

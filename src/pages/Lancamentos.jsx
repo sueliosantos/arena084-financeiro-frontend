@@ -1,7 +1,7 @@
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, dateInput, lerValor, money } from "../api.js";
-import EditarLancamentoModal, { CamposLancamento, formLancamentoVazio } from "../components/EditarLancamentoModal.jsx";
+import EditarLancamentoModal, { CamposLancamento, formLancamentoVazio, textoFatura } from "../components/EditarLancamentoModal.jsx";
 import LancamentoVoz from "../components/LancamentoVoz.jsx";
 import Notice from "../components/Notice.jsx";
 import PageTitle from "../components/PageTitle.jsx";
@@ -208,6 +208,7 @@ export default function Lancamentos() {
                     <td className="table-cell" title={[item.categoria?.nome, item.subcategoria?.nome].filter(Boolean).join(" › ")}>
                       <span className="block truncate">{item.categoria?.nome}</span>
                       {item.subcategoria && <span className="block truncate text-xs text-muted">{item.subcategoria.nome}</span>}
+                      {textoFatura(item) && <span className="block truncate text-xs text-sky-300">{textoFatura(item)}</span>}
                     </td>
                     <td className={`table-cell text-right font-semibold ${item.tipo === "RECEITA" ? "text-ok" : "text-danger"}`}>{money(item.valor)}</td>
                     <td className="table-cell">

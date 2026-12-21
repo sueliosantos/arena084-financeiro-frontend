@@ -1,4 +1,5 @@
 import { money } from "../api.js";
+import { mesAno } from "./EditarLancamentoModal.jsx";
 
 // Gasto de cada categoria num mes, a partir dos itens do resumo.
 // Conta toda despesa da categoria, inclusive a compra no cartao (que nao desconta do saldo, porque sai na fatura):
@@ -18,6 +19,8 @@ export function consumoPorCategoria(itens = []) {
       let sub = (typeof item.subcategoria === "string" ? item.subcategoria : item.subcategoria?.nome) || "";
       // Compra no cartao numa categoria comum: identifica para nao parecer dinheiro saindo duas vezes.
       if (item.contabiliza === false) sub = sub ? `${sub} (cartão)` : "No cartão";
+      // Adiantamento: diz de qual cartao e fatura ("ABAT CARTAO (NUBANCK jan/2027)").
+      if (item.faturaCartao) sub = `${sub || "Adiantamento"} (${item.faturaCartao} ${mesAno(item.faturaMes)})`;
       atual.partes.set(sub, (atual.partes.get(sub) || 0) + Number(item.valor));
     } else atual.pendente += Number(item.valor);
     mapa.set(item.categoriaId, atual);

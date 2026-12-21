@@ -1,7 +1,7 @@
 import { ArrowDownCircle, ArrowUpCircle, CheckCircle2, Clock3, Pencil } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, dateInput, lerValor, money } from "../api.js";
-import EditarLancamentoModal from "../components/EditarLancamentoModal.jsx";
+import EditarLancamentoModal, { textoFatura } from "../components/EditarLancamentoModal.jsx";
 import Notice from "../components/Notice.jsx";
 import PageTitle from "../components/PageTitle.jsx";
 import { ThOrdenar, useCelular, useOrdenacao, valorCurto } from "../components/Tabela.jsx";
@@ -270,6 +270,7 @@ function Linha({ item, celular, ocupado, onEditar, onStatus }) {
           <td className="table-cell">
             {item.categoria?.nome}
             {item.subcategoria && <span className="block text-xs text-muted">{item.subcategoria.nome}</span>}
+            {textoFatura(item) && <span className="block text-xs text-sky-300">{textoFatura(item)}</span>}
           </td>
           <td className="table-cell">{item.origem}</td>
           <td className="table-cell !text-center">
