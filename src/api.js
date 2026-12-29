@@ -43,7 +43,7 @@ export const api = {
   },
   categorias: {
     listar: () => request("/api/categorias"),
-    metas: () => request("/api/categorias/metas"),
+    metas: (ano) => request(`/api/categorias/metas${ano ? `?ano=${ano}` : ""}`),
     criar: (data) => request("/api/categorias", { method: "POST", body: corpo(data) }),
     atualizar: (id, data) => request(`/api/categorias/${id}`, { method: "PUT", body: corpo(data) }),
     remover: (id) => request(`/api/categorias/${id}`, { method: "DELETE" })

@@ -53,6 +53,7 @@ export default function Dashboard({ ano, setAno }) {
   const [meses, setMeses] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [recarga, setRecarga] = useState(0);
 
   useEffect(() => {
     api.categorias
@@ -81,7 +82,7 @@ export default function Dashboard({ ano, setAno }) {
     return () => {
       ativo = false;
     };
-  }, [ano, mesInicio, mesFim]);
+  }, [ano, mesInicio, mesFim, recarga]);
 
   const categoria = categorias.find((cat) => String(cat.id) === String(categoriaId));
   const categoriaReceita = categoria?.tipo === "RECEITA";
@@ -225,7 +226,7 @@ export default function Dashboard({ ano, setAno }) {
         </div>
       )}
 
-      {!categoria && <MetasReserva />}
+      {!categoria && <MetasReserva ano={ano} onMovimento={() => setRecarga((n) => n + 1)} />}
 
       {!categoria && (
         <QuadroOrcamento
