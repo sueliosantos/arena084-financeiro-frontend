@@ -24,7 +24,14 @@ const GRUPOS = [
   { tipo: "DESPESA", titulo: "Saídas", icone: ArrowDownCircle, cor: "text-danger", fundo: "bg-red-500/10", pago: "Pago", pendente: "A pagar" }
 ];
 
-export default function MovimentacaoMes({ ano }) {
+function opcoesAno(anoSelecionado) {
+  const atual = new Date().getFullYear();
+  const anos = new Set([Number(anoSelecionado)]);
+  for (let a = atual - 3; a <= atual + 1; a += 1) anos.add(a);
+  return [...anos].sort((a, b) => b - a);
+}
+
+export default function MovimentacaoMes({ ano, setAno }) {
   const [mes, setMes] = useState(new Date().getMonth() + 1);
   const [categorias, setCategorias] = useState([]);
   const [items, setItems] = useState([]);
@@ -142,15 +149,22 @@ export default function MovimentacaoMes({ ano }) {
         title="Movimentação Mês"
         actions={
           <div className="grid grid-cols-2 gap-2 sm:flex">
-            <select className="field sm:w-44" value={statusFiltro} onChange={(event) => setStatusFiltro(event.target.value)}>
+            <select className="field col-span-2 sm:col-auto sm:w-44" value={statusFiltro} onChange={(event) => setStatusFiltro(event.target.value)}>
               <option value="">Pagos e pendentes</option>
               <option value="PAGO">Pagos</option>
               <option value="PENDENTE">Pendentes</option>
             </select>
-            <select className="field sm:w-48" value={mes} onChange={(event) => setMes(event.target.value)}>
+            <select className="field sm:w-40" value={mes} onChange={(event) => setMes(event.target.value)}>
               {monthNames.map((name, index) => (
                 <option key={name} value={index + 1}>
-                  {name} / {ano}
+                  {name}
+                </option>
+              ))}
+            </select>
+            <select className="field sm:w-28" value={Number(ano)} onChange={(event) => setAno(Number(event.target.value))}>
+              {opcoesAno(ano).map((opcao) => (
+                <option key={opcao} value={opcao}>
+                  {opcao}
                 </option>
               ))}
             </select>
